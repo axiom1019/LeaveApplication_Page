@@ -89,13 +89,15 @@ const CSS = `
   .agency { text-align: center; line-height: 1.35; }
   .agency .nm { font-weight: bold; font-size: 10pt; text-transform: uppercase; white-space: nowrap; }
   .agency .ad { font-weight: bold; font-style: italic; font-size: 8.5pt; }
-  .stamp { border: 1px dashed #555; font-size: 7.5pt; padding: 4px 8px; text-align: center; height: 34px; vertical-align: top; }
+  .stamp { border: 1px dashed #555; font-size: 7.5pt; padding: 4px 10px 22px; text-align: center; white-space: nowrap; }
   .nm3 td { border: none; padding: 0 4px; text-align: center; }
   .nm3 .h { font-size: 8.5pt; }
   .nm3 .v { font-size: 10pt; font-weight: bold; text-transform: uppercase; }
   .office { font-size: 10pt; font-weight: bold; text-transform: uppercase; color: #8b1a2b; margin: 6px 0 2px 16px; }
   .two td { border: none; padding: 0 2px; width: 50%; vertical-align: bottom; }
   .two .signame { width: 95%; }
+  .row3 td { border: none; padding: 0 2px; vertical-align: bottom; white-space: nowrap; }
+  .row3 td.u { border-bottom: 1px solid #000; font-weight: bold; text-align: center; font-size: 9.5pt; white-space: normal; }
   .inl { display: inline-block; border-bottom: 1px solid #000; font-weight: bold; padding: 0 6px; min-width: 1.2in; text-align: center; }
 `;
 
@@ -128,10 +130,13 @@ export function renderForm6(view: Form6View): string {
   const page1 = `
   <div class="page">
     <table class="head"><tr>
-      <td style="width:17%;vertical-align:top;white-space:nowrap" class="small"><i><b>Civil Service Form No. 6</b><br><b>Revised 2020</b></i><br>
-        <img src="data:image/png;base64,${seal}" style="height:68px;margin:6px 0 0 22px" alt=""></td>
-      <td class="agency" style="width:66%;padding-top:30px">Republic of the Philippines<br><span class="nm">${esc(settings.agencyName)}</span><br><span class="ad">${esc(settings.agencyAddress)}</span></td>
-      <td style="width:17%;vertical-align:top;padding-left:6px"><div class="stamp">Stamp of Date of Receipt</div><div class="tiny" style="text-align:right;margin-top:2px">Ref. ${esc(app.applicationId)}</div></td>
+      <td class="small" style="vertical-align:top;white-space:nowrap"><i><b>Civil Service Form No. 6</b><br><b>Revised 2020</b></i></td>
+      <td style="width:1%;vertical-align:top;white-space:nowrap"><div class="stamp">Stamp of Date of Receipt</div><div class="tiny" style="text-align:right;margin-top:2px;white-space:nowrap">Ref. ${esc(app.applicationId)}</div></td>
+    </tr></table>
+    <table class="head"><tr>
+      <td style="width:14%"><img src="data:image/png;base64,${seal}" style="height:68px;margin-left:16px" alt=""></td>
+      <td class="agency">Republic of the Philippines<br><span class="nm">${esc(settings.agencyName)}</span><br><span class="ad">${esc(settings.agencyAddress)}</span></td>
+      <td style="width:6%"></td>
     </tr></table>
     <div class="title">APPLICATION FOR LEAVE</div>
 
@@ -145,9 +150,11 @@ export function renderForm6(view: Form6View): string {
       </tr>
       <tr>
         <td colspan="2" style="padding:6px 5px">
-          <span class="lbl">3.&nbsp;&nbsp;DATE OF FILING</span> <span class="inl">${esc(formatLongDate(app.filedOn))}</span>
-          &nbsp;&nbsp;&nbsp;<span class="lbl">4.&nbsp;&nbsp;POSITION</span> <span class="inl" style="min-width:1.8in">${esc(app.position)}</span>
-          &nbsp;&nbsp;&nbsp;<span class="lbl">5.&nbsp;&nbsp;SALARY</span> <span class="inl">${esc(salaryText(app.salary))}</span>
+          <table class="row3"><tr>
+            <td class="lbl" style="width:1%">3.&nbsp;&nbsp;DATE&nbsp;OF&nbsp;FILING</td><td class="u" style="width:18%">${esc(formatLongDate(app.filedOn))}</td>
+            <td class="lbl" style="width:1%;padding-left:10px">4.&nbsp;&nbsp;POSITION</td><td class="u">${esc(app.position)}</td>
+            <td class="lbl" style="width:1%;padding-left:10px">5.&nbsp;&nbsp;SALARY</td><td class="u" style="width:16%">${esc(salaryText(app.salary)) || '&nbsp;'}</td>
+          </tr></table>
         </td>
       </tr>
     </table>
