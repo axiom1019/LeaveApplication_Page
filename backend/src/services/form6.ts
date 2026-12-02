@@ -224,7 +224,7 @@ export function renderForm6(view: Form6View): string {
   const esigned = (Object.values(sections) as SectionView[]).filter((s) => s?.signature?.method === 'ESIGN');
   const record = esigned.length
     ? `<div class="page break">
-        <div class="center"><b>${esc(settings.agencyName)}</b><br><span class="small">${esc(settings.agencyAddress)}</span></div>
+        <div class="center"><img src="data:image/png;base64,${seal}" style="height:56px" alt=""><br><b>${esc(settings.agencyName)}</b><br><span class="small">${esc(settings.agencyAddress)}</span></div>
         <div class="title">ELECTRONIC SIGNATURE RECORD</div>
         <p>Application for Leave <b>${esc(app.applicationId)}</b> of <b>${esc(`${app.firstName} ${app.lastName}`)}</b>, filed ${esc(formatLongDate(app.filedOn))}, inclusive dates ${esc(formatInclusiveDates(app.dates))}.</p>
         <p class="small">The signatories below signed their sections electronically in the Online Application for Leave while away from the office. Attach this record to the paper form.</p>

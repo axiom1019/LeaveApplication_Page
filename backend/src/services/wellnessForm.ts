@@ -120,7 +120,7 @@ export function renderWellnessForm(view: WellnessView): string {
   const role: Record<string, string> = { '7A': 'Certification of leave credits', '7B': 'Recommending approval', '7C': 'Approval' };
   const record = esigned.length
     ? `<div class="page break">
-        <div class="center"><b>${esc(settings.agencyName)}</b><br><span class="small">${esc(settings.agencyAddress)}</span></div>
+        <div class="center"><img src="data:image/png;base64,${DHSUD_SEAL_PNG_BASE64}" style="height:56px" alt=""><br><b>${esc(settings.agencyName)}</b><br><span class="small">${esc(settings.agencyAddress)}</span></div>
         <div class="title" style="margin:10px 0">ELECTRONIC SIGNATURE RECORD</div>
         <p>Wellness Leave application <b>${esc(app.applicationId)}</b> of <b>${esc(`${app.firstName} ${app.lastName}`)}</b>, filed ${esc(formatLongDate(app.filedOn))}, inclusive dates ${esc(formatInclusiveDates(app.dates))}.</p>
         <table class="rec">
