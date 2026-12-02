@@ -191,6 +191,20 @@ export const saveWeekSchedulesInput = z.object({
   changes: z.array(z.object({ employeeId: id, schedule: z.enum(WORK_SCHEDULES) })).max(500),
 });
 
+const cell = z.string().max(300).optional();
+export const importStaffInput = z.object({
+  apply: z.boolean(),
+  rows: z
+    .array(
+      z.object({
+        lastName: cell, firstName: cell, middleName: cell, email: cell, division: cell, position: cell, salary: cell, employmentType: cell,
+        vlBalance: cell, slBalance: cell, asOf: cell, schedule: cell, soloParent: cell, cocHours: cell,
+      }),
+    )
+    .min(1, 'The file has no rows')
+    .max(500, 'Import at most 500 people at a time'),
+});
+
 export const saveTardinessInput = z.object({
   employeeId: id,
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose the month'),

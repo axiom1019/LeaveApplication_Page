@@ -203,6 +203,34 @@ export interface WeekScheduleRow {
   setThisWeek: boolean;
 }
 
+/** One spreadsheet row for "Import staff and credits"; every cell is text, blanks keep what is on record. */
+export interface ImportStaffRow {
+  lastName?: string;
+  firstName?: string;
+  middleName?: string;
+  email?: string;
+  division?: string;
+  position?: string;
+  salary?: string;
+  employmentType?: string;
+  vlBalance?: string;
+  slBalance?: string;
+  asOf?: string;
+  schedule?: string;
+  soloParent?: string;
+  cocHours?: string;
+}
+
+export interface ImportRowResult {
+  /** Spreadsheet row number (the header is row 1). */
+  row: number;
+  name: string;
+  email: string;
+  action: 'ADD' | 'UPDATE' | 'ERROR';
+  problems: string[];
+  details: string;
+}
+
 /** A month's late and undertime HR recorded, and the VL it takes. */
 export interface TardinessDto {
   entryId: string;
@@ -273,6 +301,7 @@ export interface ApiContract {
   api_listCoc: [In<typeof S.employeeRef>, CocDto[]];
   api_saveCoc: [In<typeof S.saveCocInput>, CocDto[]];
   api_deleteCoc: [In<typeof S.deleteCocInput>, CocDto[]];
+  api_importStaff: [In<typeof S.importStaffInput>, ImportRowResult[]];
   api_weekSchedules: [In<typeof S.weekRef>, WeekScheduleRow[]];
   api_saveWeekSchedules: [In<typeof S.saveWeekSchedulesInput>, WeekScheduleRow[]];
   api_listTardiness: [In<typeof S.employeeRef>, TardinessDto[]];

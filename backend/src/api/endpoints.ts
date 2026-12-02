@@ -16,6 +16,7 @@ import { currentCaller, findActiveEmployeeByEmail, requestCode, requireCaller, r
 import { AppError, isAppError } from '../services/errors';
 import { activeSignatures, employeeDto, loadScheduleChanges } from '../services/model';
 import { form6FileName, form6Html } from '../services/printout';
+import { importStaff } from '../services/importStaff';
 
 type Out<K extends ApiName> = ApiContract[K][1];
 export type Endpoints = { [K in ApiName]: (deps: Deps, input: unknown) => ApiResult<Out<K>> };
@@ -168,6 +169,10 @@ export const endpoints: Endpoints = {
   api_deleteCoc: authed('api_deleteCoc', (deps, c, input) => credits.deleteCoc(deps, c, parse(S.deleteCocInput, input).entryId)),
   api_weekSchedules: authed('api_weekSchedules', (deps, c, input) => admin.weekSchedules(deps, c, parse(S.weekRef, input).week)),
   api_saveWeekSchedules: authed('api_saveWeekSchedules', (deps, c, input) => admin.saveWeekSchedules(deps, c, parse(S.saveWeekSchedulesInput, input))),
+  api_importStaff: authed('api_importStaff', (deps, c, input) => {
+    const v = parse(S.importStaffInput, input);
+    return importStaff(deps, c, v.rows, v.apply);
+  }),
   api_listTardiness: authed('api_listTardiness', (deps, c, input) => credits.listTardiness(deps, c, parse(S.employeeRef, input).employeeId)),
   api_saveTardiness: authed('api_saveTardiness', (deps, c, input) => credits.saveTardiness(deps, c, parse(S.saveTardinessInput, input))),
   api_deleteTardiness: authed('api_deleteTardiness', (deps, c, input) => credits.deleteTardiness(deps, c, parse(S.deleteTardinessInput, input).entryId)),

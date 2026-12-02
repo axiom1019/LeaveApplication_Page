@@ -328,3 +328,48 @@ describe('special privilege leave and wellness for regular staff', () => {
     expect(html).not.toContain('FORM-ASHRDD-031');
   });
 });
+
+describe('import staff and credits', () => {
+  const rows = [
+    { lastName: 'Tuquib', firstName: 'Caroline Mariae', middleName: 'Arias', email: 'CMTuquib@dhsud.gov.ph', division: 'TSD', position: 'Accountant III', salary: '57,165', vlBalance: '12.5', slBalance: '30.75', asOf: '10/31/2026', schedule: 'compressed', cocHours: '16' },
+    { lastName: 'Bautista', firstName: 'Carlo', email: PEOPLE.staff, position: 'Engineer III', vlBalance: '5', slBalance: '6', asOf: 'October 31, 2026' },
+    { lastName: 'Nobody', firstName: 'X', email: 'not-an-email', division: 'AFD', position: 'Clerk' },
+    { lastName: 'Lost', firstName: 'Y', email: 'lost@dhsud.gov.ph', division: 'Mars Division', position: 'Clerk', vlBalance: '3' },
+  ];
+
+  it('previews without saving, then adds and updates people with their balances', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    const before = ok(endpoints.api_listEmployees(deps, {})).length;
+    const preview = ok(endpoints.api_importStaff(deps, { apply: false, rows }));
+    expect(preview.map((r) => r.action)).toEqual(['ADD', 'UPDATE', 'ERROR', 'ERROR']);
+    expect(preview[2]!.problems.join()).toContain('email');
+    expect(preview[3]!.problems.join()).toContain('unknown division');
+    expect(preview[3]!.problems.join()).toContain('as of');
+    expect(ok(endpoints.api_listEmployees(deps, {}))).toHaveLength(before);
+
+    ok(endpoints.api_importStaff(deps, { apply: true, rows }));
+    const people = ok(endpoints.api_listEmployees(deps, {}));
+    expect(people).toHaveLength(before + 1);
+    const t = people.find((p) => p.email === 'cmtuquib@dhsud.gov.ph')!;
+    expect(t.workSchedule).toBe('COMPRESSED');
+    expect(t.position).toBe('Accountant III');
+    const staff = people.find((p) => p.email === PEOPLE.staff)!;
+    expect(staff.position).toBe('Engineer III');
+    expect(staff.middleName).toBe('Santos'); // blank in the file: kept
+    const credits = ok(endpoints.api_listCredits(deps, {}));
+    const tc = credits.find((c) => c.employeeId === t.employeeId)!;
+    expect(tc.asOf).toBe('2026-10-31');
+    expect(tc.vlBalance).toBe(12.5);
+    expect(tc.lines.find((l) => l.code === 'CTO')!.earned).toBe(2);
+    expect(credits.find((c) => c.employeeId === staff.employeeId)!.slBalance).toBe(6);
+    // Running the same file again adds nobody new.
+    expect(ok(endpoints.api_importStaff(deps, { apply: true, rows })).filter((r) => r.action === 'ADD')).toHaveLength(0);
+  });
+
+  it('is only for HR and administrators', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.ao);
+    expect(err(endpoints.api_importStaff(deps, { apply: false, rows })).code).toBe('FORBIDDEN');
+  });
+});

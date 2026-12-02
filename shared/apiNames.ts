@@ -37,6 +37,7 @@ export const API_NAMES = [
   'api_listCoc',
   'api_saveCoc',
   'api_deleteCoc',
+  'api_importStaff',
   'api_weekSchedules',
   'api_saveWeekSchedules',
   'api_listTardiness',

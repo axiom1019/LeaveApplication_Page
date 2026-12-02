@@ -5,6 +5,7 @@ import { Menu, X } from 'lucide-react';
 import barChart from 'react-useanimations/lib/barChart';
 import calendar from 'react-useanimations/lib/calendar';
 import clock from 'react-useanimations/lib/clock';
+import uploadIcon from 'react-useanimations/lib/upload';
 import edit from 'react-useanimations/lib/edit';
 import inbox from 'react-useanimations/lib/inbox';
 import list from 'react-useanimations/lib/list';
@@ -19,6 +20,7 @@ import { Centered, Loading } from './components/ui';
 import { LoginPage } from './pages/LoginPage';
 import { CreditsPage } from './pages/CreditsPage';
 import { AllApplicationsPage, InboxPage, MyLeavePage } from './pages/lists';
+import { ImportPage } from './pages/ImportPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SchedulesPage } from './pages/SchedulesPage';
@@ -26,7 +28,7 @@ import { SetupPage } from './pages/SetupPage';
 import { SignaturePage } from './pages/SignaturePage';
 import { Session, type SessionCtx } from './session';
 
-type Page = 'mine' | 'inbox' | 'all' | 'credits' | 'schedules' | 'people' | 'setup' | 'signature' | 'profile';
+type Page = 'mine' | 'inbox' | 'all' | 'credits' | 'schedules' | 'import' | 'people' | 'setup' | 'signature' | 'profile';
 
 export function App() {
   const [state, setState] = useState<SessionState | null>(null);
@@ -90,6 +92,7 @@ export function App() {
     ['credits', 'Leave credits', hr || has('SUPERVISING_AO')],
     ['schedules', 'Work schedules', hr],
     ['people', 'People', hr],
+    ['import', 'Import staff', hr],
     ['setup', 'Setup', hr || has('REGIONAL_DIRECTOR')],
     ['signature', 'My e-signature', true],
     ['profile', 'My profile', true],
@@ -198,6 +201,7 @@ export function App() {
                 {current === 'credits' && <CreditsPage />}
                 {current === 'schedules' && <SchedulesPage />}
                 {current === 'people' && <PeoplePage />}
+                {current === 'import' && <ImportPage />}
                 {current === 'setup' && <SetupPage />}
                 {current === 'signature' && <SignaturePage />}
                 {current === 'profile' && <ProfilePage />}
@@ -216,6 +220,7 @@ const NAV_ICONS: Record<Page, AnimatedIconData> = {
   all: list,
   credits: barChart,
   schedules: clock,
+  import: uploadIcon,
   people: users,
   setup: settings,
   signature: edit,
