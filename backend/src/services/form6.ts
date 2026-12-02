@@ -9,6 +9,7 @@ import type { Section } from '@shared/constants';
 import { formatInclusiveDates, formatLongDate, manilaDateTime } from '@shared/dates';
 import { LEAVE_TYPES, othersText, LOCATION_CHOICES, OTHER_PURPOSE_CHOICES, SICK_CHOICES, STUDY_CHOICES } from '@shared/leaveTypes';
 import type { Application, Signature } from './model';
+import { DHSUD_SEAL_PNG_BASE64 } from './seal';
 
 export interface SectionView {
   section: Section;
@@ -47,7 +48,8 @@ export function signatureBlock(v: SectionView | undefined, caption: string): str
   return `<div class="sigblock">
     <div class="sigmark">${mark}</div>
     <div class="signame">${v?.name ? esc(v.name.toUpperCase()) : '&nbsp;'}</div>
-    <div class="sigcap">${v?.title ? esc(v.title) : esc(caption)}</div>
+    <div class="sigcap">${v?.title ? esc(v.title) : ''}</div>
+    <div class="sigcap">${esc(caption)}</div>
     ${esignNote}
   </div>`;
 }
@@ -81,7 +83,24 @@ const CSS = `
   .break { page-break-before: always; }
   .rec td, .rec th { border: 1px solid #000; padding: 4px; font-size: 9pt; text-align: left; vertical-align: top; }
   .rec th { background: #eee; }
+  .head td { border: none; padding: 0; vertical-align: middle; }
+  .agency { text-align: center; line-height: 1.35; }
+  .agency .nm { font-weight: bold; font-size: 10pt; text-transform: uppercase; white-space: nowrap; }
+  .agency .ad { font-weight: bold; font-style: italic; font-size: 8.5pt; }
+  .stamp { border: 1px dashed #555; font-size: 7.5pt; padding: 4px 8px; text-align: center; height: 34px; vertical-align: top; }
+  .nm3 td { border: none; padding: 0 4px; text-align: center; }
+  .nm3 .h { font-size: 8.5pt; }
+  .nm3 .v { font-size: 10pt; font-weight: bold; text-transform: uppercase; }
+  .office { font-size: 10pt; font-weight: bold; text-transform: uppercase; color: #8b1a2b; margin: 6px 0 2px 16px; }
+  .inl { display: inline-block; border-bottom: 1px solid #000; font-weight: bold; padding: 0 6px; min-width: 1.2in; text-align: center; }
 `;
+
+/** Salary as printed on the office's form: "Php 57,165.00" when it is a plain amount. */
+export function salaryText(salary: string): string {
+  const n = Number(salary.replace(/[^0-9.]/g, ''));
+  if (!salary.trim() || !Number.isFinite(n) || /[a-z]/i.test(salary.replace(/^\s*php\s*/i, ''))) return salary;
+  return `Php ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export function renderForm6(view: Form6View): string {
   const { app, settings, sections } = view;
@@ -98,27 +117,31 @@ export function renderForm6(view: Form6View): string {
   const recommendation = b7?.signature?.decision ?? '';
   const approval = c7?.signature?.decision ?? '';
 
-  const seal = view.sealBase64 ? `<img src="data:image/png;base64,${view.sealBase64}" style="height:56px" alt="">` : '';
+  const seal = view.sealBase64 ?? DHSUD_SEAL_PNG_BASE64;
   const page1 = `
   <div class="page">
-    <table class="hdr"><tr>
-      <td class="small" style="width:33%"><i>Civil Service Form No. 6<br>Revised 2020</i></td>
-      <td class="center" style="width:34%">${seal}</td>
-      <td class="small right" style="width:33%"><b>ANNEX A</b><br><br><span class="tiny">Ref. ${esc(app.applicationId)}</span></td>
+    <table class="head"><tr>
+      <td style="width:17%;vertical-align:top;white-space:nowrap" class="small"><i><b>Civil Service Form No. 6</b><br><b>Revised 2020</b></i><br>
+        <img src="data:image/png;base64,${seal}" style="height:68px;margin:6px 0 0 22px" alt=""></td>
+      <td class="agency" style="width:66%;padding-top:30px">Republic of the Philippines<br><span class="nm">${esc(settings.agencyName)}</span><br><span class="ad">${esc(settings.agencyAddress)}</span></td>
+      <td style="width:17%;vertical-align:top;padding-left:6px"><div class="stamp">Stamp of Date of Receipt</div><div class="tiny" style="text-align:right;margin-top:2px">Ref. ${esc(app.applicationId)}</div></td>
     </tr></table>
-    <div class="center" style="margin-top:2px">Republic of the Philippines<br><b>${esc(settings.agencyName)}</b><br><span class="small">${esc(settings.agencyAddress)}</span></div>
     <div class="title">APPLICATION FOR LEAVE</div>
 
     <table class="bx">
       <tr>
-        <td style="width:34%"><div class="lbl">1. OFFICE/DEPARTMENT</div><div class="val">${esc(app.office)}</div></td>
-        <td colspan="2"><div class="lbl">2. NAME:&nbsp;&nbsp;(Last)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(First)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Middle)</div>
-          <div class="val">${esc(app.lastName)}, ${esc(app.firstName)} ${esc(app.middleName)}</div></td>
+        <td style="width:40%"><div class="lbl">1.&nbsp;&nbsp;OFFICE/DEPARTMENT</div><div class="office">${esc(app.office)}</div></td>
+        <td><table class="nm3"><tr>
+            <td class="lbl" style="text-align:left;width:16%">2.&nbsp;&nbsp;NAME :</td>
+            <td class="h" style="width:24%">(Last)</td><td class="h" style="width:36%">(First)</td><td class="h">(Middle)</td></tr>
+          <tr><td></td><td class="v">${esc(app.lastName)}</td><td class="v">${esc(app.firstName)}</td><td class="v">${esc(app.middleName)}</td></tr></table></td>
       </tr>
       <tr>
-        <td><div class="lbl">3. DATE OF FILING</div><div class="val">${esc(formatLongDate(app.filedOn))}</div></td>
-        <td style="width:40%"><div class="lbl">4. POSITION</div><div class="val">${esc(app.position)}</div></td>
-        <td><div class="lbl">5. SALARY</div><div class="val">${esc(app.salary)}</div></td>
+        <td colspan="2" style="padding:6px 5px">
+          <span class="lbl">3.&nbsp;&nbsp;DATE OF FILING</span> <span class="inl">${esc(formatLongDate(app.filedOn))}</span>
+          &nbsp;&nbsp;&nbsp;<span class="lbl">4.&nbsp;&nbsp;POSITION</span> <span class="inl" style="min-width:1.8in">${esc(app.position)}</span>
+          &nbsp;&nbsp;&nbsp;<span class="lbl">5.&nbsp;&nbsp;SALARY</span> <span class="inl">${esc(salaryText(app.salary))}</span>
+        </td>
       </tr>
     </table>
 
@@ -148,9 +171,9 @@ export function renderForm6(view: Form6View): string {
       </tr>
       <tr>
         <td><div class="lbl">6.C NUMBER OF WORKING DAYS APPLIED FOR</div>
-          <div class="val" style="margin:2px 0 6px 12px">${app.workingDays}</div>
+          <div class="val" style="margin:2px 0 6px 12px"><span class="inl" style="text-align:left;min-width:2.4in">${app.workingDays} day${app.workingDays === 1 ? '' : 's'}</span></div>
           <div class="lbl">INCLUSIVE DATES</div>
-          <div class="val" style="margin-left:12px">${esc(formatInclusiveDates(app.dates))}</div>
+          <div class="val" style="margin-left:12px"><span class="inl" style="text-align:left;min-width:2.4in">${esc(formatInclusiveDates(app.dates))}</span></div>
         </td>
         <td><div class="lbl">6.D COMMUTATION</div>
           <div class="opt">${box(app.commutation === 'NOT_REQUESTED')}Not Requested</div>
@@ -179,7 +202,7 @@ export function renderForm6(view: Form6View): string {
           <div class="opt">${box(recommendation === 'FOR_APPROVAL')}For approval</div>
           <div class="opt">${box(recommendation === 'FOR_DISAPPROVAL')}For disapproval due to ${line(recommendation === 'FOR_DISAPPROVAL' ? (b7?.signature?.data.reason ?? '') : '', '50%')}</div>
           <div class="opt">${line('', '95%')}</div>
-          ${signatureBlock(b7, '(Authorized Officer)')}
+          ${signatureBlock(b7, '(Immediate Supervisor)')}
         </td>
       </tr>
       <tr>

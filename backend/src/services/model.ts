@@ -314,8 +314,8 @@ export const toOic = (r: RowOf<'OicAssignments'>): Oic => ({
 
 /** Defaults follow the proposal; HR still has to confirm the section mapping (proposal, "To confirm"). */
 export const DEFAULT_SETTINGS: SettingsDto = {
-  agencyName: 'Department of Human Settlements and Urban Development',
-  agencyAddress: 'Regional Office X, Cagayan de Oro City',
+  agencyName: 'Department of Human Settlements and Urban Development - Region 10',
+  agencyAddress: '2nd Floor, Limketkai Gateway Tower 2, Limketkai Center, Lapasan, Cagayan de Oro City',
   signatoryFlow: [
     { signatory: 'DIVISION_CHIEF', section: '7B' },
     { signatory: 'SUPERVISING_AO', section: '7A' },
@@ -340,8 +340,9 @@ export function readSettings(db: Db): SettingsDto {
     }
   };
   return {
-    agencyName: get('agencyName'),
-    agencyAddress: get('agencyAddress'),
+    // The first defaults were placeholders; the office's own form header replaces them.
+    agencyName: get('agencyName') === 'Department of Human Settlements and Urban Development' ? DEFAULT_SETTINGS.agencyName : get('agencyName'),
+    agencyAddress: get('agencyAddress') === 'Regional Office X, Cagayan de Oro City' ? DEFAULT_SETTINGS.agencyAddress : get('agencyAddress'),
     signatoryFlow: get('signatoryFlow'),
     leaveCreditsMode: get('leaveCreditsMode'),
     pilotDivisionIds: get('pilotDivisionIds'),

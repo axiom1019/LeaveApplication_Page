@@ -3,7 +3,7 @@ import type { ApiResult } from '@shared/api';
 import { endpoints } from '../api/endpoints';
 import { PEOPLE, seededDeps } from '../testing/fixtures';
 import { initializeDatabase } from './setup';
-import { DHSUD_SEAL_PNG_BASE64 } from './seal';
+const SIG = 'U0lHTkFUVVJF'.repeat(20);
 import { createMemoryDeps } from '../platform/memory';
 
 type Deps = ReturnType<typeof seededDeps>;
@@ -474,9 +474,9 @@ describe('applicant e-signature', () => {
     const deps = seededDeps();
     const app = fileAs(deps, PEOPLE.staff);
     as(deps, PEOPLE.staff);
-    expect(ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html).not.toContain(DHSUD_SEAL_PNG_BASE64.slice(0, 80));
-    ok(endpoints.api_uploadSignature(deps, { pngBase64: DHSUD_SEAL_PNG_BASE64 }));
-    expect(ok(endpoints.api_mySignature(deps, {})).pngBase64).toBe(DHSUD_SEAL_PNG_BASE64);
-    expect(ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html).toContain(DHSUD_SEAL_PNG_BASE64.slice(0, 80));
+    expect(ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html).not.toContain(SIG);
+    ok(endpoints.api_uploadSignature(deps, { pngBase64: SIG }));
+    expect(ok(endpoints.api_mySignature(deps, {})).pngBase64).toBe(SIG);
+    expect(ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html).toContain(SIG);
   });
 });
