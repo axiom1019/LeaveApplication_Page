@@ -263,7 +263,7 @@ export function saveSettings(deps: Deps, c: Caller, input: SettingsInput): Setti
 
 // ---------------------------------------------------------------- specimen signature
 
-const SIGNERS = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'REGIONAL_DIRECTOR'] as const;
+const SIGNERS = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'CAO', 'REGIONAL_DIRECTOR'] as const;
 
 /** Anyone uploads their own e-signature (specimen signature). */
 export function uploadSignature(deps: Deps, c: Caller, pngBase64: string): { ok: true } {

@@ -63,6 +63,8 @@ const nowIso = (deps: Deps) => new Date(deps.nowMs()).toISOString();
 export interface Eligible {
   employee: Employee;
   title: string;
+  /** Signs as the OIC Regional Director assigned for today. */
+  oic?: boolean;
 }
 
 /** OIC Regional Director assignments that cover `date`. */
@@ -87,11 +89,13 @@ export function eligibleSigners(ctx: Ctx, app: Application, step: FlowStep): Eli
     if (chief) out.push({ employee: chief, title: chief.position || ROLE_LABELS.DIVISION_CHIEF });
   } else if (step.signatory === 'SUPERVISING_AO') {
     for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('SUPERVISING_AO')) out.push({ employee: e, title: e.position || ROLE_LABELS.SUPERVISING_AO });
+  } else if (step.signatory === 'CAO') {
+    for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('CAO')) out.push({ employee: e, title: e.position || ROLE_LABELS.CAO });
   } else {
     for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('REGIONAL_DIRECTOR')) out.push({ employee: e, title: e.position || ROLE_LABELS.REGIONAL_DIRECTOR });
     for (const o of oicOn(ctx, ctx.today)) {
       const e = active(o.employeeId);
-      if (e && !out.some((x) => x.employee.employeeId === e.employeeId)) out.push({ employee: e, title: `OIC, ${ROLE_LABELS.REGIONAL_DIRECTOR}` });
+      if (e && !out.some((x) => x.employee.employeeId === e.employeeId)) out.push({ employee: e, title: `OIC, ${ROLE_LABELS.REGIONAL_DIRECTOR}`, oic: true });
     }
   }
   return out.filter((x) => x.employee.employeeId !== app.applicantId);
@@ -310,11 +314,20 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
  * that has no chief (Legal, the Office of the RD), skip the Division Chief step: the Regional
  * Director approves it directly (there is no Assistant Regional Director). The final approval step (7.C) is never skipped.
  */
-export function flowFor(ctx: Ctx, applicant: Employee): FlowStep[] {
+export function flowFor(ctx: Ctx, applicant: Employee, leaveType = ''): FlowStep[] {
   const division = ctx.divisions.get(applicant.divisionId);
   const isChief = applicant.roles.includes('DIVISION_CHIEF') || [...ctx.divisions.values()].some((d) => d.isActive && d.chiefEmployeeId === applicant.employeeId);
   const skipChief = isChief || !!division?.noChief;
-  return ctx.settings.signatoryFlow.filter((s) => !(skipChief && s.signatory === 'DIVISION_CHIEF' && s.section !== '7C'));
+  const flow: FlowStep[] = ctx.settings.signatoryFlow.filter((s) => !(skipChief && s.signatory === 'DIVISION_CHIEF' && s.section !== '7C'));
+  // The CAO also recommends (7.B), right before final approval, when Settings say so and someone
+  // holds the role. Not for the CAO's own leave, nor COS wellness leave (its form has no place for it).
+  const cao = [...ctx.employees.values()].some((e) => e.isActive && e.roles.includes('CAO') && e.employeeId !== applicant.employeeId);
+  const cosWellness = leaveType === 'WELLNESS' && applicant.employmentType === 'COS';
+  if (ctx.settings.caoRecommends && cao && !cosWellness && !applicant.roles.includes('CAO')) {
+    const at = flow.findIndex((s) => s.section === '7C');
+    flow.splice(at < 0 ? flow.length : at, 0, { signatory: 'CAO', section: '7B' });
+  }
+  return flow;
 }
 
 export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: LeaveForm): ApplicationDetail {
@@ -385,7 +398,7 @@ export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: L
       workingDays,
       creditDays: days.creditDays,
       commutation: form.commutation,
-      flow: flowFor(ctx, me),
+      flow: flowFor(ctx, me, form.leaveType),
       currentStep: 0,
       status: 'PENDING',
       hrRemarks: '',

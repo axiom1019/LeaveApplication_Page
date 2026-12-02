@@ -480,3 +480,28 @@ describe('applicant e-signature', () => {
     expect(ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html).toContain(SIG);
   });
 });
+
+describe('Chief Administrative Officer recommends too', () => {
+  it('adds a CAO 7.B step after the AO and before the RD, and prints it beside the Immediate Supervisor', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.owner);
+    const hr = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.hr)!;
+    ok(endpoints.api_saveEmployee(deps, { ...hr, position: 'OIC, CAO', roles: ['HR', 'CAO'] }));
+    const app = fileAs(deps, PEOPLE.staff);
+    expect(app.steps.map((s) => `${s.signatory}:${s.section}`)).toEqual(['DIVISION_CHIEF:7B', 'SUPERVISING_AO:7A', 'CAO:7B', 'REGIONAL_DIRECTOR:7C']);
+    expect(signAs(deps, PEOPLE.chief, app.applicationId, 'FOR_APPROVAL').ok).toBe(true);
+    expect(signAs(deps, PEOPLE.ao, app.applicationId, 'CERTIFIED').ok).toBe(true);
+    expect(signAs(deps, PEOPLE.hr, app.applicationId, 'FOR_APPROVAL').ok).toBe(true);
+    expect(signAs(deps, PEOPLE.rd, app.applicationId, 'APPROVED').ok).toBe(true);
+    as(deps, PEOPLE.staff);
+    const html = ok(endpoints.api_formHtml(deps, { applicationId: app.applicationId })).html;
+    expect(html).toContain('HAZEL S. REYES');
+    expect(html).toContain('OIC, CAO');
+    expect(html).toContain('JUAN S. DELA CRUZ');
+    // The CAO's own leave, and leave filed with the setting off, have no CAO step.
+    expect(fileAs(deps, PEOPLE.hr).steps.some((s) => s.signatory === 'CAO')).toBe(false);
+    as(deps, PEOPLE.owner);
+    ok(endpoints.api_saveSettings(deps, { ...ok(endpoints.api_getSettings(deps, {})), caoRecommends: false }));
+    expect(fileAs(deps, PEOPLE.chief, vacation(['2026-12-21'])).steps.some((s) => s.signatory === 'CAO')).toBe(false);
+  });
+});

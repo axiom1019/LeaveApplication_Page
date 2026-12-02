@@ -13,6 +13,7 @@ import { renderWellnessForm } from './wellnessForm';
  */
 export function form6Html(ctx: Ctx, app: Application, sigs: Map<number, Signature>): string {
   const sections: Partial<Record<(typeof SECTIONS)[number], SectionView>> = {};
+  let cao: SectionView | undefined;
   app.flow.forEach((step, index) => {
     const sig = sigs.get(index) ?? null;
     let name = '';
@@ -25,17 +26,20 @@ export function form6Html(ctx: Ctx, app: Application, sigs: Map<number, Signatur
       if (sig.method === 'ESIGN' && signer?.signatureFileId) imageBase64 = ctx.deps.files.readBase64(signer.signatureFileId);
     } else {
       // Print the expected signatory's name when there is exactly one (the OIC is not pre-printed).
-      const list = eligibleSigners(ctx, app, step).filter((x) => !x.title.startsWith('OIC'));
+      const list = eligibleSigners(ctx, app, step).filter((x) => !x.oic);
       if (list.length === 1 && list[0]) {
         name = fullName(list[0].employee);
         title = list[0].title;
       }
     }
-    sections[step.section] = { section: step.section, name, title, signature: sig, imageBase64 };
+    const view = { section: step.section, name, title, signature: sig, imageBase64 };
+    // The CAO's 7.B signature goes beside the Immediate Supervisor's, not over it.
+    if (step.signatory === 'CAO') cao = view;
+    else sections[step.section] = view;
   });
   const applicantSignatureBase64 = applicantSignature(ctx, app);
   if (usesWellnessForm(ctx, app)) return renderWellnessForm({ app, settings: ctx.settings, sections, remainingDays: wellnessLeft(ctx, app), applicantSignatureBase64 });
-  return renderForm6({ app, settings: ctx.settings, sections, applicantSignatureBase64 });
+  return renderForm6({ app, settings: ctx.settings, sections, cao, applicantSignatureBase64 });
 }
 
 /** The applicant's e-signature, if they saved one under My e-signature. */

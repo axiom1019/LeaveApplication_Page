@@ -163,6 +163,7 @@ export const settingsInput = z.object({
   esignEnabled: z.boolean(),
   hrNotifyEmail: z.union([email, z.literal('')]),
   profileSelfEdit: z.boolean(),
+  caoRecommends: z.boolean(),
 });
 export type SettingsInput = z.infer<typeof settingsInput>;
 

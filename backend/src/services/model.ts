@@ -1,5 +1,5 @@
 /* Rows ↔ typed records. All sheet access in services goes through here or db directly. */
-import { GOVMAIL_DOMAIN, ROLES, type ApplicationStatus, type EmploymentType, type WorkSchedule, type LeaveCreditsMode, type Role, type Section, type SignMethod, type Signatory } from '@shared/constants';
+import { GOVMAIL_DOMAIN, ROLES, type ApplicationStatus, type EmploymentType, type WorkSchedule, type LeaveCreditsMode, type Role, type Section, type SignMethod, type Signatory, type StepSignatory } from '@shared/constants';
 import type { EmployeeDto, SettingsDto } from '@shared/api';
 import type { LeaveDetails } from '@shared/schemas';
 import type { LeaveTypeCode } from '@shared/leaveTypes';
@@ -105,7 +105,7 @@ export const divisionRow = (d: Division): RowOf<'Divisions'> => ({
 });
 
 export interface FlowStep {
-  signatory: Signatory;
+  signatory: StepSignatory;
   section: Section;
 }
 
@@ -234,7 +234,7 @@ export interface Signature {
   applicationId: string;
   stepIndex: number;
   section: Section;
-  signatory: Signatory;
+  signatory: StepSignatory;
   signerId: string;
   /** e.g. "Regional Director" or "OIC, Regional Director". */
   signerTitle: string;
@@ -252,7 +252,7 @@ export const toSignature = (r: RowOf<'Signatures'>): Signature => ({
   applicationId: r.application_id,
   stepIndex: int(r.step_index),
   section: r.section as Section,
-  signatory: r.signatory as Signatory,
+  signatory: r.signatory as StepSignatory,
   signerId: r.signer_id,
   signerTitle: r.signer_title,
   method: r.method as SignMethod,
@@ -325,6 +325,7 @@ export const DEFAULT_SETTINGS: SettingsDto = {
   pilotDivisionIds: [],
   esignEnabled: false,
   profileSelfEdit: true,
+  caoRecommends: true,
   hrNotifyEmail: '',
 };
 
@@ -348,6 +349,7 @@ export function readSettings(db: Db): SettingsDto {
     pilotDivisionIds: get('pilotDivisionIds'),
     esignEnabled: get('esignEnabled'),
     profileSelfEdit: get('profileSelfEdit'),
+    caoRecommends: get('caoRecommends'),
     hrNotifyEmail: get('hrNotifyEmail'),
   };
 }

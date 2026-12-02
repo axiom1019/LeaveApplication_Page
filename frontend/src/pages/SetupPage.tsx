@@ -405,6 +405,15 @@ function SettingsTab() {
           </span>
         </label>
 
+        <div className="section-title">Chief Administrative Officer</div>
+        <label className="choice" style={{ marginBottom: 16 }}>
+          <input type="checkbox" checked={f.caoRecommends} onChange={(e) => setF({ ...f, caoRecommends: e.target.checked })} />
+          <span>
+            The CAO also recommends (7.B), after the Supervising AO and before the Regional Director
+            <small>Applies to new applications when someone holds the CAO role under People. Not for COS wellness leave, which has its own form.</small>
+          </span>
+        </label>
+
         <div className="section-title">Profiles</div>
         <label className="choice" style={{ marginBottom: 16 }}>
           <input type="checkbox" checked={f.profileSelfEdit} onChange={(e) => setF({ ...f, profileSelfEdit: e.target.checked })} />

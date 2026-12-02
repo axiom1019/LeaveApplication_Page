@@ -18,11 +18,12 @@ export const ERROR_CODES = [
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** Roles HR assigns. Every registered employee can also file their own leave. */
-export const ROLES = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'REGIONAL_DIRECTOR', 'HR', 'ADMIN'] as const;
+export const ROLES = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'CAO', 'REGIONAL_DIRECTOR', 'HR', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<Role, string> = {
   DIVISION_CHIEF: 'Division Chief',
   SUPERVISING_AO: 'Supervising Administrative Officer',
+  CAO: 'Chief Administrative Officer (CAO)',
   REGIONAL_DIRECTOR: 'Regional Director',
   HR: 'HR',
   ADMIN: 'System administrator',
@@ -31,6 +32,11 @@ export const ROLE_LABELS: Record<Role, string> = {
 /** The three signatories on every application. Which section each signs is a setting (see SignatoryFlow). */
 export const SIGNATORIES = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'REGIONAL_DIRECTOR'] as const;
 export type Signatory = (typeof SIGNATORIES)[number];
+/**
+ * Who signs a step of an application: the three above, plus the Chief Administrative Officer, who
+ * also recommends (7.B) after the Supervising AO certifies credits, when Settings say so.
+ */
+export type StepSignatory = Signatory | 'CAO';
 
 /** CSC Form No. 6 section 7 parts. 7C covers both 7.C (approved for) and 7.D (disapproved due to). */
 export const SECTIONS = ['7A', '7B', '7C'] as const;

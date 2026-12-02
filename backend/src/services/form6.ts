@@ -25,6 +25,8 @@ export interface Form6View {
   app: Application;
   settings: SettingsDto;
   sections: Partial<Record<Section, SectionView>>;
+  /** The Chief Administrative Officer's 7.B recommendation, printed beside the Immediate Supervisor's. */
+  cao?: SectionView;
   /** Seal image (PNG base64) for the header, optional. */
   sealBase64?: string | null;
   /** The applicant's e-signature (PNG base64), printed over their name in 6.D when on file. */
@@ -92,6 +94,8 @@ const CSS = `
   .nm3 .h { font-size: 8.5pt; }
   .nm3 .v { font-size: 10pt; font-weight: bold; text-transform: uppercase; }
   .office { font-size: 10pt; font-weight: bold; text-transform: uppercase; color: #8b1a2b; margin: 6px 0 2px 16px; }
+  .two td { border: none; padding: 0 2px; width: 50%; vertical-align: bottom; }
+  .two .signame { width: 95%; }
   .inl { display: inline-block; border-bottom: 1px solid #000; font-weight: bold; padding: 0 6px; min-width: 1.2in; text-align: center; }
 `;
 
@@ -114,7 +118,10 @@ export function renderForm6(view: Form6View): string {
   const b7 = sections['7B'];
   const c7 = sections['7C'];
   const cr = (a7?.signature?.data.credits ?? {}) as Record<string, string | undefined>;
-  const recommendation = b7?.signature?.decision ?? '';
+  const cao = view.cao;
+  // A disapproval from either recommender shows; otherwise the first one's decision.
+  const recSig = [b7?.signature, cao?.signature].find((x) => x?.decision === 'FOR_DISAPPROVAL') ?? b7?.signature ?? cao?.signature;
+  const recommendation = recSig?.decision ?? '';
   const approval = c7?.signature?.decision ?? '';
 
   const seal = view.sealBase64 ?? DHSUD_SEAL_PNG_BASE64;
@@ -200,9 +207,13 @@ export function renderForm6(view: Form6View): string {
         </td>
         <td><div class="lbl">7.B RECOMMENDATION</div>
           <div class="opt">${box(recommendation === 'FOR_APPROVAL')}For approval</div>
-          <div class="opt">${box(recommendation === 'FOR_DISAPPROVAL')}For disapproval due to ${line(recommendation === 'FOR_DISAPPROVAL' ? (b7?.signature?.data.reason ?? '') : '', '50%')}</div>
+          <div class="opt">${box(recommendation === 'FOR_DISAPPROVAL')}For disapproval due to ${line(recommendation === 'FOR_DISAPPROVAL' ? (recSig?.data.reason ?? '') : '', '50%')}</div>
           <div class="opt">${line('', '95%')}</div>
-          ${signatureBlock(b7, '(Immediate Supervisor)')}
+          ${
+            cao
+              ? `<table class="two"><tr><td>${signatureBlock(b7, '(Immediate Supervisor)')}</td><td>${signatureBlock(cao, '(Authorized Officer)')}</td></tr></table>`
+              : signatureBlock(b7, '(Immediate Supervisor)')
+          }
         </td>
       </tr>
       <tr>

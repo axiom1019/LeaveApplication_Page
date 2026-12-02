@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmploymentType, WorkSchedule, ErrorCode, LeaveCreditsMode, Role, Section, SignMethod, Signatory } from './constants';
+import type { ApplicationStatus, EmploymentType, WorkSchedule, ErrorCode, LeaveCreditsMode, Role, Section, SignMethod, Signatory, StepSignatory } from './constants';
 import type { LeaveTypeCode } from './leaveTypes';
 import type { ScheduleChange } from './schedule';
 import type { z } from 'zod';
@@ -47,6 +47,8 @@ export interface SettingsDto {
   hrNotifyEmail: string;
   /** Staff may correct their own name, position and salary under My profile. */
   profileSelfEdit: boolean;
+  /** The Chief Administrative Officer also recommends (7.B), after the Supervising AO. */
+  caoRecommends: boolean;
 }
 
 export interface Me {
@@ -114,7 +116,7 @@ export interface SignatureDto {
 
 export interface StepDto {
   index: number;
-  signatory: Signatory;
+  signatory: StepSignatory;
   section: Section;
   label: string;
   /** Who is expected to sign (name and title), or a note when nobody is assigned. */
