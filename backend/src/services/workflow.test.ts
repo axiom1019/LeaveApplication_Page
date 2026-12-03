@@ -561,3 +561,16 @@ describe('leave calendar', () => {
     expect(ok(endpoints.api_leaveCalendar(deps, { month: '2026-12' })).people.find((p) => p.employeeId === deps.ids.staff)!.days).toEqual([]);
   });
 });
+
+describe('leave calendar access', () => {
+  it('the Regional Director can see it; signatories and staff cannot', () => {
+    const deps = seededDeps();
+    fileAs(deps, PEOPLE.staff);
+    as(deps, PEOPLE.rd);
+    expect(ok(endpoints.api_leaveCalendar(deps, { month: '2026-12' })).people.length).toBeGreaterThan(0);
+    for (const who of [PEOPLE.chief, PEOPLE.ao, PEOPLE.staff]) {
+      as(deps, who);
+      expect(err(endpoints.api_leaveCalendar(deps, { month: '2026-12' })).code).toBe('FORBIDDEN');
+    }
+  });
+});

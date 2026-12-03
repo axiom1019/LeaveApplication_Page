@@ -91,7 +91,7 @@ export function App() {
     ['mine', 'My leave', true],
     ['inbox', 'For my action', me.isSignatory || me.inboxCount > 0, me.inboxCount],
     ['all', 'All applications', hr],
-    ['calendar', 'Leave calendar', hr],
+    ['calendar', 'Leave calendar', hr || has('REGIONAL_DIRECTOR')],
     ['credits', 'Leave credits', hr || has('SUPERVISING_AO')],
     ['schedules', 'Work schedules', hr],
     ['people', 'People', hr],

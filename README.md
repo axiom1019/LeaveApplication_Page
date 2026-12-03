@@ -16,7 +16,7 @@ Proposal: Online Application for Leave, Project Proposal (Claude Doc shared with
 
 **The Regional Director's own leave** goes only to the Supervising AO (7.A). HR then marks it **Forwarded to Central Office**; Central Office's approval process is outside this app. When the form comes back, HR records **Record Central Office decision** (approved or disapproved). Until then the days show as on hold, and approved leave is deducted from the credits like any other. Only the Regional Director can file **Home Visit Leave**; it prints under 6.A "Others", and no balance is kept for it yet.
 
-**Leave calendar (HR).** A month at a time, staff by division down the side and the working days across, like the office's "Monitoring of Leave of Absence" sheet. It fills itself in from the applications: approved leave in solid colour, leave still being signed dashed. Point at a day to see the leave type, dates, status and application number; click to open the application. Totals per leave type, a count of who is out each day, and a CSV download for Sheets.
+**Leave calendar (HR and the Regional Director).** A month at a time, staff by division down the side and the working days across, like the office's "Monitoring of Leave of Absence" sheet. It fills itself in from the applications: approved leave in solid colour, leave still being signed dashed. Point at a day to see the leave type, dates, status and application number; HR can click to open the application. Totals per leave type, a count of who is out each day, and a CSV download for Sheets.
 
 Every action is written to an append-only audit log.
 

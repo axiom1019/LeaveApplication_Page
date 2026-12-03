@@ -38,7 +38,9 @@ const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
 /** HR's monthly leave calendar, like the "Monitoring of Leave of Absence" sheet, filled in from the applications. */
 export function LeaveCalendarPage() {
-  const { boot } = useSession();
+  const { boot, has } = useSession();
+  // HR opens the application from a day; the Regional Director only sees the pop-up.
+  const canOpen = has('HR', 'ADMIN');
   const [month, setMonth] = useState(boot.today.slice(0, 7));
   const cal = useLoad(() => api('api_leaveCalendar', { month }), [month]);
   const [division, setDivision] = useState('');
@@ -123,7 +125,7 @@ export function LeaveCalendarPage() {
       <div className="page-head">
         <div>
           <h1>Leave calendar</h1>
-          <p>Who is on leave each working day, by division, filled in from the applications. Point at a day to see the leave. Click it to open the application.</p>
+          <p>Who is on leave each working day, by division, filled in from the applications. Point at a day to see the leave.{canOpen ? ' Click it to open the application.' : ''}</p>
         </div>
         <button className="btn" onClick={downloadCsv} disabled={!view}>
           Download for Sheets (CSV)
@@ -218,7 +220,7 @@ export function LeaveCalendarPage() {
               </thead>
               <tbody>
                 {view.groups.map((g) => (
-                  <GroupRows key={g.name} group={g} days={data.days} codes={view.codes} totals={view.totals} codeOf={view.codeOf} pendingOf={(id) => data.applications[id]?.status !== 'APPROVED'} today={boot.today} onTip={show} onHide={() => setTip(null)} onOpen={setOpen} />
+                  <GroupRows key={g.name} group={g} days={data.days} codes={view.codes} totals={view.totals} codeOf={view.codeOf} pendingOf={(id) => data.applications[id]?.status !== 'APPROVED'} today={boot.today} onTip={show} onHide={() => setTip(null)} onOpen={canOpen ? setOpen : undefined} />
                 ))}
                 {!view.people.length && (
                   <tr>
@@ -276,7 +278,7 @@ function GroupRows(props: {
   today: string;
   onTip: (el: HTMLElement, t: Omit<Tip, 'x' | 'y'>) => void;
   onHide: () => void;
-  onOpen: (applicationId: string) => void;
+  onOpen?: (applicationId: string) => void;
 }) {
   const { group, days, codes } = props;
   return (
@@ -348,7 +350,7 @@ function CalChip(props: {
   date: string;
   onTip: (el: HTMLElement, t: Omit<Tip, 'x' | 'y'>) => void;
   onHide: () => void;
-  onOpen: (applicationId: string) => void;
+  onOpen?: (applicationId: string) => void;
 }) {
   const { code, half, pending, appId, person, date } = props;
   const tip = (el: HTMLElement) => props.onTip(el, { person, date, applicationId: appId, half });
@@ -356,13 +358,13 @@ function CalChip(props: {
     <button
       type="button"
       className={`cal-chip${half ? ' is-half' : ''}`}
-      style={chipStyle(code, pending)}
       aria-label={`${person.name}, ${LEAVE_SHORT[code]}${half ? ', half day' : ''}, ${formatLongDate(date)}`}
       onMouseEnter={(e) => tip(e.currentTarget)}
       onFocus={(e) => tip(e.currentTarget)}
       onMouseLeave={props.onHide}
       onBlur={props.onHide}
-      onClick={() => props.onOpen(appId)}
+      onClick={() => props.onOpen?.(appId)}
+      style={{ ...chipStyle(code, pending), cursor: props.onOpen ? 'pointer' : 'default' }}
     >
       {LEAVE_SHORT[code]}
       {half && <sup>½</sup>}
