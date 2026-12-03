@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, errorText, setSignedOut, setToken } from '../api/client';
-import { Centered, Field } from '../components/ui';
+import { Centered, Field, Modal } from '../components/ui';
+import { SYSTEM_ADMIN } from '@shared/constants';
 
 /**
  * Sign-in. govmail users who are signed in to Google never see this (they are recognised).
@@ -12,6 +13,7 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const send = async () => {
     setBusy(true);
@@ -35,6 +37,7 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
       props.onSignedIn();
     } catch (e) {
       setErr(errorText(e));
+      setHelp(true);
     } finally {
       setBusy(false);
     }
@@ -65,7 +68,7 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
       )}
       {props.denied && (
         <div className="notice">
-          <b>{props.googleEmail}</b> is not registered for this system. Ask HR to register you, or sign in below with the email address HR registered.
+          <b>{props.googleEmail}</b> is not registered for this system. Contact the system administrator, <b>{SYSTEM_ADMIN}</b>, to be registered, or sign in below with the email address that was registered for you.
         </div>
       )}
       {err && (
@@ -126,7 +129,30 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
         </form>
       )}
 
-      <div className="login-foot">Only people registered by HR can sign in. Need help? Contact the Administrative Division.</div>
+      <div className="login-foot">
+        Only registered staff can sign in.{' '}
+        <button type="button" className="link" onClick={() => setHelp(true)}>
+          Can't sign in?
+        </button>
+      </div>
+
+      {help && (
+        <Modal
+          title="Can't sign in?"
+          narrow
+          onClose={() => setHelp(false)}
+          footer={
+            <button type="button" className="btn primary" onClick={() => setHelp(false)}>
+              OK
+            </button>
+          }
+        >
+          <p>Check that you typed the email address that was registered for you. The code can take a minute to arrive; look in your spam folder too.</p>
+          <p style={{ marginTop: 12 }}>
+            Still can't get in? Contact the system administrator, <b>{SYSTEM_ADMIN}</b>.
+          </p>
+        </Modal>
+      )}
     </Centered>
   );
 }

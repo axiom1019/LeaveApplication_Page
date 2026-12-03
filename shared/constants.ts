@@ -1,5 +1,7 @@
 export const APP_NAME = 'Online Application for Leave';
 export const TIMEZONE = 'Asia/Manila';
+/** Who people contact when they can't sign in (owner request, 2026-12-03). */
+export const SYSTEM_ADMIN = 'Arvin Ian S. Pelonia';
 /** The Philippines has no daylight saving time, so Manila is always UTC+8. */
 export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 
