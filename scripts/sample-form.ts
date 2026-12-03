@@ -1,7 +1,8 @@
 /*
  * Writes sample CSC Form No. 6 printouts to dist/samples/ for a visual check:
  *   node scripts/build-sample.mjs
- * One blank-signature form (as printed right after filing) and one fully e-signed form.
+ * One blank-signature form (as printed right after filing), one fully e-signed form, and a COS
+ * wellness leave form.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { endpoints } from '../backend/src/api/endpoints';
@@ -41,4 +42,14 @@ for (const [email, decision, extra] of [
   ok(endpoints.api_sign(deps, { applicationId: a.applicationId, version: v, method: signaturePng ? 'ESIGN' : 'PAPER', decision, ...extra }));
 }
 writeFileSync(`${outDir}/form-signed.html`, ok(endpoints.api_formHtml(deps, { applicationId: a.applicationId })).html);
-console.log(`Wrote ${outDir}/form-filed.html and form-signed.html`);
+
+// A COS worker's wellness leave prints on the region's own form (FORM-ASHRDD-031).
+deps.setActiveEmail(PEOPLE.cos);
+const w = ok(
+  endpoints.api_fileLeave(deps, {
+    idempotencyKey: '00000000-0000-4000-8000-00000000a002',
+    form: { leaveType: 'WELLNESS', details: { purpose: 'Rest day' }, dates: ['2026-12-14'], commutation: 'NOT_REQUESTED' },
+  }),
+);
+writeFileSync(`${outDir}/wellness-filed.html`, ok(endpoints.api_formHtml(deps, { applicationId: w.applicationId })).html);
+console.log(`Wrote ${outDir}/form-filed.html, form-signed.html and wellness-filed.html`);
