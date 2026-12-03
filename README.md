@@ -14,6 +14,10 @@ Proposal: Online Application for Leave, Project Proposal (Claude Doc shared with
 4. **Sign.** The paper goes to the Division Chief, the Supervising Administrative Officer, then the Regional Director, or the OIC Regional Director on the dates they are assigned. Each signs by hand and clicks "I signed the paper form" so the applicant can follow it, or clicks **E-sign** when away. HR can record a hand signature for a signatory who doesn't use the app.
 5. **File (HR).** When all three have acted, HR files the signed copy and marks it filed. The final status (approved or disapproved) follows the 7.C/7.D decision, and a PDF copy is kept in a restricted Drive folder.
 
+**The Regional Director's own leave** goes only to the Supervising AO (7.A). HR then marks it **Forwarded to Central Office**; Central Office's approval process is outside this app. When the form comes back, HR records **Record Central Office decision** (approved or disapproved). Until then the days show as on hold, and approved leave is deducted from the credits like any other. Only the Regional Director can file **Home Visit Leave**; it prints under 6.A "Others", and no balance is kept for it yet.
+
+**Leave calendar (HR).** A month at a time, staff by division down the side and the working days across, like the office's "Monitoring of Leave of Absence" sheet. It fills itself in from the applications: approved leave in solid colour, leave still being signed dashed. Point at a day to see the leave type, dates, status and application number; click to open the application. Totals per leave type, a count of who is out each day, and a CSV download for Sheets.
+
 Every action is written to an append-only audit log.
 
 ### E-signature

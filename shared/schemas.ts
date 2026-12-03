@@ -95,6 +95,7 @@ export const recordPaperInput = signInput.omit({ method: true }).extend({
 });
 
 export const fileApplicationInput = z.object({ applicationId: id, remarks: text(300).optional() });
+export const centralOfficeInput = z.object({ applicationId: id, decision: z.enum(['APPROVED', 'DISAPPROVED']), remarks: text(300).optional() });
 export const listApplicationsInput = z.object({
   status: z.string().max(20).optional(),
   query: text(80).optional(),
@@ -186,6 +187,7 @@ export const deleteCocInput = z.object({ entryId: id });
 
 const monday = isoDate.refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1, 'Choose a Monday');
 export const weekRef = z.object({ week: monday });
+export const monthRef = z.object({ month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month') });
 export const saveWeekSchedulesInput = z.object({
   week: monday,
   changes: z.array(z.object({ employeeId: id, schedule: z.enum(WORK_SCHEDULES) })).max(500),

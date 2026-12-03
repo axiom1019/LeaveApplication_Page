@@ -65,11 +65,16 @@ export const creditPerDay = (s: WorkSchedule) => WORK_SCHEDULE_INFO[s].hours / 8
 export const EMPLOYMENT_TYPES = ['REGULAR', 'COS'] as const;
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 
-export const APPLICATION_STATUSES = ['PENDING', 'FOR_FILING', 'APPROVED', 'DISAPPROVED', 'CANCELLED'] as const;
+/**
+ * FORWARDED: the Regional Director's own leave, sent to DHSUD Central Office for approval. That
+ * approval happens outside this app; HR records whether it came back approved or disapproved.
+ */
+export const APPLICATION_STATUSES = ['PENDING', 'FOR_FILING', 'FORWARDED', 'APPROVED', 'DISAPPROVED', 'CANCELLED'] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   PENDING: 'For signature',
   FOR_FILING: 'Signed, for HR filing',
+  FORWARDED: 'Forwarded to Central Office',
   APPROVED: 'Approved',
   DISAPPROVED: 'Disapproved',
   CANCELLED: 'Cancelled',

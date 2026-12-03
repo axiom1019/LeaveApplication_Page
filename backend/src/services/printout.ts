@@ -68,7 +68,7 @@ function wellnessLeft(ctx: Ctx, app: Application): number {
       (a) =>
         a.applicantId === app.applicantId &&
         a.leaveType === 'WELLNESS' &&
-        ['PENDING', 'FOR_FILING', 'APPROVED'].includes(a.status) &&
+        ['PENDING', 'FOR_FILING', 'FORWARDED', 'APPROVED'].includes(a.status) &&
         (a.dates[0] ?? a.filedOn).slice(0, 4) === year &&
         a.applicationId <= app.applicationId,
     )

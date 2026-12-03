@@ -17,6 +17,7 @@ import { AppError, isAppError } from '../services/errors';
 import { activeSignatures, employeeDto, loadScheduleChanges } from '../services/model';
 import { form6FileName, form6Html } from '../services/printout';
 import { importStaff } from '../services/importStaff';
+import { leaveCalendar } from '../services/leaveCalendar';
 
 type Out<K extends ApiName> = ApiContract[K][1];
 export type Endpoints = { [K in ApiName]: (deps: Deps, input: unknown) => ApiResult<Out<K>> };
@@ -130,6 +131,7 @@ export const endpoints: Endpoints = {
   api_sign: authed('api_sign', (deps, c, input) => apps.sign(deps, c, parse(S.signInput, input))),
   api_recordPaperSignature: authed('api_recordPaperSignature', (deps, c, input) => apps.recordPaper(deps, c, parse(S.recordPaperInput, input))),
   api_withdrawSignature: authed('api_withdrawSignature', (deps, c, input) => apps.withdraw(deps, c, parse(S.applicationRef, input).applicationId)),
+  api_recordCentralOffice: authed('api_recordCentralOffice', (deps, c, input) => apps.recordCentralOffice(deps, c, parse(S.centralOfficeInput, input))),
   api_fileApplication: authed('api_fileApplication', (deps, c, input) => {
     const v = parse(S.fileApplicationInput, input);
     // The final PDF (with every signature recorded) is archived in the private Drive folder.
@@ -140,6 +142,7 @@ export const endpoints: Endpoints = {
     });
   }),
   api_listApplications: authed('api_listApplications', (deps, c, input) => apps.listAll(deps, c, parse(S.listApplicationsInput, input))),
+  api_leaveCalendar: authed('api_leaveCalendar', (deps, c, input) => leaveCalendar(deps, c, parse(S.monthRef, input).month)),
   api_listEmployees: authed('api_listEmployees', (deps, c) => {
     // Signatories and the RD need the employee list for OIC naming; full records stay with HR/admin.
     if (c.roles.has('REGIONAL_DIRECTOR') && !c.roles.has('HR') && !c.roles.has('ADMIN')) {

@@ -125,6 +125,29 @@ export interface StepDto {
   signature: SignatureDto | null;
 }
 
+/** HR leave calendar: one month, staff by division, the leave on each working day. */
+export interface LeaveCalendarDto {
+  /** 'YYYY-MM'. */
+  month: string;
+  /** Monday to Friday of the month; holidays carry their name. */
+  days: { date: string; holiday: string }[];
+  people: {
+    employeeId: string;
+    /** "LASTNAME, Firstname M." */
+    name: string;
+    position: string;
+    divisionId: string;
+    divisionCode: string;
+    divisionName: string;
+    employmentType: EmploymentType;
+    isActive: boolean;
+    /** One entry per working day on leave in the month. */
+    days: { date: string; applicationId: string; half: boolean }[];
+  }[];
+  /** The applications behind the entries, for the pop-up. */
+  applications: Record<string, Pick<ApplicationSummary, 'applicationId' | 'leaveType' | 'leaveTypeLabel' | 'inclusiveDates' | 'workingDays' | 'status' | 'statusLabel' | 'filedOn'>>;
+}
+
 export interface ApplicationDetail extends ApplicationSummary {
   version: number;
   office: string;
@@ -151,6 +174,8 @@ export interface ApplicationDetail extends ApplicationSummary {
     recordPaper: boolean;
     withdraw: boolean;
     file: boolean;
+    /** HR can record Central Office's decision on forwarded leave. */
+    centralOffice: boolean;
   };
 }
 
@@ -282,7 +307,9 @@ export interface ApiContract {
   api_recordPaperSignature: [In<typeof S.recordPaperInput>, ApplicationDetail];
   api_withdrawSignature: [In<typeof S.applicationRef>, ApplicationDetail];
   api_fileApplication: [In<typeof S.fileApplicationInput>, ApplicationDetail];
+  api_recordCentralOffice: [In<typeof S.centralOfficeInput>, ApplicationDetail];
   api_listApplications: [In<typeof S.listApplicationsInput>, ApplicationSummary[]];
+  api_leaveCalendar: [In<typeof S.monthRef>, LeaveCalendarDto];
   api_listEmployees: [Empty, EmployeeDto[]];
   api_saveEmployee: [In<typeof S.saveEmployeeInput>, EmployeeDto];
   api_listDivisions: [Empty, DivisionDto[]];

@@ -42,8 +42,7 @@ function StepItem({ s }: { s: StepDto }) {
             {DECISION_TEXT[sig.decision] ?? sig.decision}
             {sig.reason ? `: ${sig.reason}` : ''}
             <div className="muted">
-              {sig.signerName || 'Signatory'}
-              {sig.signerTitle ? `, ${sig.signerTitle}` : ''} · {sig.method === 'ESIGN' ? 'E-signed' : 'Signed on paper'} · {sig.signedAt}
+              {[sig.signerName, sig.signerTitle].filter(Boolean).join(', ') || 'Signatory'} · {sig.method === 'ESIGN' ? 'E-signed' : 'Signed on paper'} · {sig.signedAt}
               {sig.recordedByName ? ` · recorded by ${sig.recordedByName}` : ''}
             </div>
           </div>
@@ -65,6 +64,7 @@ export function ApplicationModal(props: { applicationId: string; onClose: () => 
   const [busy, setBusy] = useState('');
   const [signing, setSigning] = useState<'self' | 'hr' | null>(null);
   const [filing, setFiling] = useState(false);
+  const [coDecision, setCoDecision] = useState(false);
   const [actionError, setActionError] = useState('');
 
   const changed = (a: ApplicationDetail, msg: string) => {
@@ -154,7 +154,12 @@ export function ApplicationModal(props: { applicationId: string; onClose: () => 
             )}
             {app.can.file && (
               <button className="btn primary" disabled={!!busy} onClick={() => setFiling(true)}>
-                File (HR)
+                {app.steps.some((s) => s.section === '7C') ? 'File (HR)' : 'Forward to Central Office'}
+              </button>
+            )}
+            {app.can.centralOffice && (
+              <button className="btn primary" disabled={!!busy} onClick={() => setCoDecision(true)}>
+                Record Central Office decision
               </button>
             )}
           </>
@@ -221,7 +226,14 @@ export function ApplicationModal(props: { applicationId: string; onClose: () => 
       {signing && current && (
         <SignDialog app={app} step={current} mode={signing} onClose={() => setSigning(null)} onDone={(a, msg) => (setSigning(null), changed(a, msg))} />
       )}
-      {filing && <FileDialog app={app} onClose={() => setFiling(false)} onDone={(a) => (setFiling(false), changed(a, `Filed as ${a.statusLabel.toLowerCase()}.`))} />}
+      {filing && (
+        <FileDialog
+          app={app}
+          onClose={() => setFiling(false)}
+          onDone={(a) => (setFiling(false), changed(a, a.status === 'FORWARDED' ? 'Marked as forwarded to Central Office.' : `Filed as ${a.statusLabel.toLowerCase()}.`))}
+        />
+      )}
+      {coDecision && <CentralOfficeDialog app={app} onClose={() => setCoDecision(false)} onDone={(a) => (setCoDecision(false), changed(a, `Recorded as ${a.statusLabel.toLowerCase()}.`))} />}
     </>
   );
 }
@@ -420,11 +432,12 @@ function FileDialog(props: { app: ApplicationDetail; onClose: () => void; onDone
   const [remarks, setRemarks] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const final = props.app.steps.find((s) => s.section === '7C')?.signature?.decision;
+  const approval = props.app.steps.find((s) => s.section === '7C');
+  const final = approval?.signature?.decision;
   return (
     <Modal
       narrow
-      title="File this application"
+      title={approval ? 'File this application' : 'Forward to Central Office'}
       subtitle={`${props.app.applicationId} · ${props.app.applicantName}`}
       onClose={props.onClose}
       footer={
@@ -446,16 +459,73 @@ function FileDialog(props: { app: ApplicationDetail; onClose: () => void; onDone
               }
             }}
           >
-            {busy ? 'Filing…' : `File as ${final === 'DISAPPROVED' ? 'disapproved' : 'approved'}`}
+            {busy ? 'Saving…' : !approval ? 'Mark as forwarded' : `File as ${final === 'DISAPPROVED' ? 'disapproved' : 'approved'}`}
           </button>
         </>
       }
     >
       {err && <div className="form-err">{err}</div>}
       <p style={{ marginBottom: 12 }}>
-        Confirm that the signed paper copy is complete and filed. The final status follows the 7.C/7.D decision, and a PDF copy is kept in the restricted Drive folder.
+        {approval
+          ? 'Confirm that the signed paper copy is complete and filed. The final status follows the 7.C/7.D decision, and a PDF copy is kept in the restricted Drive folder.'
+          : "The Regional Director's leave is approved by DHSUD Central Office, outside this app. Mark it forwarded once you send the form. When it comes back, record the decision here; approved leave is then deducted from the leave credits."}
       </p>
       <Field label="Remarks (optional)">
+        <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={300} />
+      </Field>
+    </Modal>
+  );
+}
+
+/** The Regional Director's forwarded leave came back from Central Office: HR records the decision. */
+function CentralOfficeDialog(props: { app: ApplicationDetail; onClose: () => void; onDone: (a: ApplicationDetail) => void }) {
+  const [decision, setDecision] = useState<'APPROVED' | 'DISAPPROVED'>('APPROVED');
+  const [remarks, setRemarks] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      narrow
+      title="Central Office decision"
+      subtitle={`${props.app.applicationId} · ${props.app.applicantName}`}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="btn" onClick={props.onClose} disabled={busy}>
+            Back
+          </button>
+          <button
+            className="btn primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                props.onDone(await api('api_recordCentralOffice', { applicationId: props.app.applicationId, decision, remarks: remarks || undefined }));
+              } catch (e) {
+                setErr(errorText(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Saving…' : `Mark as ${decision === 'APPROVED' ? 'approved' : 'disapproved'}`}
+          </button>
+        </>
+      }
+    >
+      {err && <div className="form-err">{err}</div>}
+      <p style={{ marginBottom: 12 }}>Record what DHSUD Central Office decided. Approved leave is deducted from the leave credits.</p>
+      <Field label="Central Office">
+        <div className="choices">
+          <label className="choice">
+            <input type="radio" checked={decision === 'APPROVED'} onChange={() => setDecision('APPROVED')} /> Approved
+          </label>
+          <label className="choice">
+            <input type="radio" checked={decision === 'DISAPPROVED'} onChange={() => setDecision('DISAPPROVED')} /> Disapproved
+          </label>
+        </div>
+      </Field>
+      <Field label="Remarks (optional)" hint="For example the Central Office reference number.">
         <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={300} />
       </Field>
     </Modal>

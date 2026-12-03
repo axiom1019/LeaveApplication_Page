@@ -19,7 +19,7 @@ import { fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplicat
 import { formatLongDate, manilaDate } from '@shared/dates';
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
-const ON_HOLD = new Set(['PENDING', 'FOR_FILING']);
+const ON_HOLD = new Set(['PENDING', 'FOR_FILING', 'FORWARDED']);
 
 /** Same day `months` later (clamped to the month's last day). */
 export function addMonths(iso: string, months: number): string {

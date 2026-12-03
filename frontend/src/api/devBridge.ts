@@ -26,6 +26,41 @@ endpoints.api_fileLeave(deps, {
   form: { leaveType: 'VL', details: { location: 'PH', locationText: 'Camiguin' }, dates: ['2026-12-21', '2026-12-22', '2026-12-23'], commutation: 'NOT_REQUESTED' },
 });
 
+// More sample leave for the HR leave calendar: some approved, some still being signed.
+let n = 0;
+const sampleLeave = (email: string, form: Record<string, unknown>, signers: [string, string, Record<string, unknown>?][] = []) => {
+  deps.setActiveEmail(email);
+  const r = endpoints.api_fileLeave(deps, { idempotencyKey: `00000000-0000-4000-8000-0000000001${String(++n).padStart(2, '0')}`, form: { commutation: 'NOT_REQUESTED', ...form } as never });
+  if (!r.ok) return;
+  const id = r.data.applicationId;
+  for (const [who, decision, extra] of signers) {
+    deps.setActiveEmail(who);
+    const app = endpoints.api_getApplication(deps, { applicationId: id });
+    if (!app.ok) return;
+    if (who === PEOPLE.hr) endpoints.api_recordPaperSignature(deps, { applicationId: id, version: app.data.version, decision, ...extra } as never);
+    else endpoints.api_sign(deps, { applicationId: id, version: app.data.version, method: 'PAPER', decision, ...extra } as never);
+  }
+  if (signers.length) {
+    deps.setActiveEmail(PEOPLE.hr);
+    endpoints.api_fileApplication(deps, { applicationId: id });
+  }
+};
+const fullChain: [string, string, Record<string, unknown>?][] = [
+  [PEOPLE.chief, 'FOR_APPROVAL'],
+  [PEOPLE.ao, 'CERTIFIED'],
+  [PEOPLE.rd, 'APPROVED', { daysWithPay: '1' }],
+];
+sampleLeave(PEOPLE.chief, { leaveType: 'SL', details: { sick: 'OUTPATIENT' }, dates: ['2026-12-02', '2026-12-03'] }, [
+  [PEOPLE.ao, 'CERTIFIED'],
+  [PEOPLE.rd, 'APPROVED', { daysWithPay: '2' }],
+]);
+sampleLeave(PEOPLE.staff, { leaveType: 'SPL', details: { location: 'PH', locationText: 'Cagayan de Oro' }, dates: ['2026-12-11'] }, fullChain);
+// The RD's own leave: certified by the SAO, then forwarded by HR to Central Office.
+sampleLeave(PEOPLE.rd, { leaveType: 'HOME', details: {}, dates: ['2026-12-14', '2026-12-15', '2026-12-16'] }, [[PEOPLE.ao, 'CERTIFIED']]);
+sampleLeave(PEOPLE.cos, { leaveType: 'WELLNESS', details: { purpose: 'Rest day' }, dates: ['2026-12-18'] });
+sampleLeave(PEOPLE.oic, { leaveType: 'VL', details: { location: 'PH', locationText: 'Bukidnon' }, dates: ['2026-12-28', '2026-12-29'] });
+sampleLeave(PEOPLE.ao, { leaveType: 'FL', details: {}, dates: ['2026-12-22', '2026-12-23', '2026-12-24'] });
+
 const emails: Record<string, string> = { ...PEOPLE, stranger: 'stranger@dhsud.gov.ph' };
 // The COS worker has a personal address, so Google does not share it: they sign in with a code.
 deps.setActiveEmail(who === 'cos' ? '' : (emails[who] ?? ''));

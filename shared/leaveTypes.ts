@@ -19,9 +19,32 @@ export const LEAVE_TYPES = [
   // region's own form, FORM-ASHRDD-031 (see backend/src/services/wellnessForm.ts).
   { code: 'CTO', label: 'Compensatory Time-Off (CTO)', basis: '', details: 'HOURS', for: 'ALL' },
   { code: 'WELLNESS', label: 'Wellness Leave', basis: '', details: 'PURPOSE', for: 'ALL' },
+  // The Regional Director's home visit leave. Prints under 6.A "Others"; no balance is kept yet.
+  { code: 'HOME', label: 'Home Visit Leave', basis: '', details: 'NONE', for: 'RD' },
 ] as const;
 
 export type LeaveTypeCode = (typeof LEAVE_TYPES)[number]['code'];
+
+/** Short codes for the HR leave calendar, as on the office's monitoring sheet (VL, SL, SPL, ML, WL, CTO, HVL). */
+export const LEAVE_SHORT: Record<LeaveTypeCode, string> = {
+  VL: 'VL',
+  FL: 'FL',
+  SL: 'SL',
+  ML: 'ML',
+  PL: 'PL',
+  SPL: 'SPL',
+  SOLO: 'SOLO',
+  STUDY: 'STL',
+  VAWC: 'VAWC',
+  REHAB: 'RP',
+  SLBW: 'SLBW',
+  SEL: 'SEL',
+  ADOPT: 'AL',
+  OTHERS: 'OTH',
+  CTO: 'CTO',
+  WELLNESS: 'WL',
+  HOME: 'HVL',
+};
 export type DetailsKind = (typeof LEAVE_TYPES)[number]['details'];
 export const LEAVE_TYPE_CODES = LEAVE_TYPES.map((t) => t.code) as [LeaveTypeCode, ...LeaveTypeCode[]];
 
@@ -29,11 +52,12 @@ export type EligibleFor = (typeof LEAVE_TYPES)[number]['for'];
 
 /**
  * The leave types a person may file: CSC leave for regular staff; CTO and Wellness for both.
- * Solo parent leave only for those HR marked as solo parents.
+ * Solo parent leave only for those HR marked as solo parents; home visit leave only for the Regional Director.
  */
-export function leaveTypesFor(e: { employmentType: string; soloParent?: boolean }) {
+export function leaveTypesFor(e: { employmentType: string; soloParent?: boolean; roles?: readonly string[] }) {
   const group = e.employmentType === 'COS' ? 'COS' : 'REGULAR';
-  return LEAVE_TYPES.filter((t) => (t.for === group || t.for === 'ALL') && (t.code !== 'SOLO' || !!e.soloParent));
+  const rd = e.employmentType !== 'COS' && !!e.roles?.includes('REGIONAL_DIRECTOR');
+  return LEAVE_TYPES.filter((t) => (t.for === group || t.for === 'ALL' || (t.for === 'RD' && rd)) && (t.code !== 'SOLO' || !!e.soloParent));
 }
 
 /** Leave printed under 6.A "Others" on CSC Form No. 6, with this text written in. */
@@ -41,6 +65,7 @@ export function othersText(code: string, other: string, hours?: number): string 
   if (code === 'OTHERS') return other;
   if (code === 'CTO') return `Compensatory Time-Off (CTO)${hours ? `, ${hours} hour${hours === 1 ? '' : 's'}` : ''}`;
   if (code === 'WELLNESS') return 'Wellness Leave';
+  if (code === 'HOME') return 'Home Visit Leave';
   return null;
 }
 

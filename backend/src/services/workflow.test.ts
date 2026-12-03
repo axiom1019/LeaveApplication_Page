@@ -264,7 +264,7 @@ describe('signatories', () => {
     ok(signAs(deps, PEOPLE.ao, applicationId, 'CERTIFIED'));
     as(deps, PEOPLE.rd);
     const app = ok(endpoints.api_getApplication(deps, { applicationId }));
-    expect(app.steps.at(-1)!.signatory).toBe('REGIONAL_DIRECTOR');
+    expect(app.steps.at(-1)!.signatory).toBe('SUPERVISING_AO');
     expect(app.can.sign).toBe(false);
   });
 
@@ -503,5 +503,61 @@ describe('Chief Administrative Officer recommends too', () => {
     as(deps, PEOPLE.owner);
     ok(endpoints.api_saveSettings(deps, { ...ok(endpoints.api_getSettings(deps, {})), caoRecommends: false }));
     expect(fileAs(deps, PEOPLE.chief, vacation(['2026-12-21'])).steps.some((s) => s.signatory === 'CAO')).toBe(false);
+  });
+});
+
+describe("the Regional Director's own leave", () => {
+  it('goes to the Supervising AO, then HR forwards it to Central Office and records the decision', () => {
+    const deps = seededDeps();
+    deps.setActiveEmail(PEOPLE.hr);
+    ok(endpoints.api_saveCredits(deps, { employeeId: deps.ids.rd, asOf: '2026-11-30', vlBalance: 10, slBalance: 10 }));
+    const a = fileAs(deps, PEOPLE.rd);
+    expect(a.steps.map((s) => s.signatory)).toEqual(['SUPERVISING_AO']);
+    expect(ok(signAs(deps, PEOPLE.ao, a.applicationId, 'CERTIFIED')).status).toBe('FOR_FILING');
+    as(deps, PEOPLE.hr);
+    const fwd = ok(endpoints.api_fileApplication(deps, { applicationId: a.applicationId }));
+    expect(fwd.status).toBe('FORWARDED');
+    expect(fwd.can.centralOffice).toBe(true);
+    // Forwarded leave is on hold, not yet deducted.
+    const vl = () => ok(endpoints.api_listCredits(deps, {})).find((x) => x.employeeId === deps.ids.rd)!.lines.find((l) => l.code === 'VL')!;
+    expect(vl().onHold).toBe(3);
+    expect(vl().used).toBe(0);
+    const done = ok(endpoints.api_recordCentralOffice(deps, { applicationId: a.applicationId, decision: 'APPROVED', remarks: 'CO ref 123' }));
+    expect(done.status).toBe('APPROVED');
+    expect(vl().used).toBe(3);
+    expect(vl().onHold).toBe(0);
+    expect(err(endpoints.api_recordCentralOffice(deps, { applicationId: a.applicationId, decision: 'APPROVED' })).code).toBe('CONFLICT');
+  });
+
+  it('home visit leave is for the Regional Director only', () => {
+    const deps = seededDeps();
+    const home = { leaveType: 'HOME' as const, details: {}, dates: ['2026-12-14'], commutation: 'NOT_REQUESTED' as const };
+    expect(fileAs(deps, PEOPLE.rd, home as unknown as ReturnType<typeof vacation>).leaveType).toBe('HOME');
+    as(deps, PEOPLE.staff);
+    expect(err(endpoints.api_fileLeave(deps, { idempotencyKey: key(), form: home })).message).toContain('Regional Director');
+  });
+});
+
+describe('leave calendar', () => {
+  it("shows each working day of leave by division, for HR only", () => {
+    const deps = seededDeps();
+    const a = fileAs(deps, PEOPLE.staff, vacation(['2026-12-04', '2026-12-05', '2026-12-07']));
+    as(deps, PEOPLE.hr);
+    const cal = ok(endpoints.api_leaveCalendar(deps, { month: '2026-12' }));
+    expect(cal.days.every((d) => ![0, 6].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay()))).toBe(true);
+    const staff = cal.people.find((p) => p.employeeId === deps.ids.staff)!;
+    // Saturday the 5th is not a working day.
+    expect(staff.days.map((d) => d.date)).toEqual(['2026-12-04', '2026-12-07']);
+    expect(cal.applications[a.applicationId]!.status).toBe('PENDING');
+    as(deps, PEOPLE.staff);
+    expect(err(endpoints.api_leaveCalendar(deps, { month: '2026-12' })).code).toBe('FORBIDDEN');
+  });
+
+  it('leaves out cancelled leave', () => {
+    const deps = seededDeps();
+    const a = fileAs(deps, PEOPLE.staff);
+    ok(endpoints.api_cancelApplication(deps, { applicationId: a.applicationId }));
+    as(deps, PEOPLE.hr);
+    expect(ok(endpoints.api_leaveCalendar(deps, { month: '2026-12' })).people.find((p) => p.employeeId === deps.ids.staff)!.days).toEqual([]);
   });
 });

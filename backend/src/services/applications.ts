@@ -255,6 +255,7 @@ export function detail(ctx: Ctx, c: Caller, app: Application, sigs: Map<number, 
       recordPaper: app.status === 'PENDING' && isHr(c) && app.applicantId !== me,
       withdraw: (app.status === 'PENDING' || app.status === 'FOR_FILING') && !!last && last.signerId === me && !last.recordedBy,
       file: app.status === 'FOR_FILING' && isHr(c) && app.applicantId !== me,
+      centralOffice: app.status === 'FORWARDED' && isHr(c) && app.applicantId !== me,
     },
   };
 }
@@ -278,7 +279,9 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
         ? 'Contract of service staff can file CTO or Wellness Leave only.'
         : code === 'SOLO'
           ? 'Solo parent leave is for staff HR has marked as solo parents.'
-          : 'This leave type is not available to you.';
+          : code === 'HOME'
+            ? 'Home visit leave is for the Regional Director.'
+            : 'This leave type is not available to you.';
     throw new AppError('VALIDATION', msg, { fields: { leaveType: msg } });
   }
   const cap = maxHours ?? workingDays * WORK_SCHEDULE_INFO[me.workSchedule].hours;
@@ -315,6 +318,9 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
  * Director approves it directly (there is no Assistant Regional Director). The final approval step (7.C) is never skipped.
  */
 export function flowFor(ctx: Ctx, applicant: Employee, leaveType = ''): FlowStep[] {
+  // The Regional Director's own leave: the Supervising AO certifies credits, then HR forwards it to
+  // DHSUD Central Office, which approves it outside this app (see recordCentralOffice).
+  if (applicant.roles.includes('REGIONAL_DIRECTOR')) return [{ signatory: 'SUPERVISING_AO', section: '7A' }];
   const division = ctx.divisions.get(applicant.divisionId);
   const isChief = applicant.roles.includes('DIVISION_CHIEF') || [...ctx.divisions.values()].some((d) => d.isActive && d.chiefEmployeeId === applicant.employeeId);
   const skipChief = isChief || !!division?.noChief;
@@ -601,7 +607,10 @@ export function cancel(deps: Deps, c: Caller, applicationId: string, reason: str
   });
 }
 
-/** HR files the signed paper copy. The final status follows the 7.C/7.D decision. */
+/**
+ * HR files the signed paper copy. The final status follows the 7.C/7.D decision. Leave with no
+ * 7.C step in the app (the Regional Director's own) is forwarded to Central Office instead.
+ */
 export function fileApplication(deps: Deps, c: Caller, applicationId: string, remarks: string | undefined, archive: (ctx: Ctx, app: Application) => string): ApplicationDetail {
   if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can file applications.');
   const result = mutate(deps, c, applicationId, (ctx, app, sigs) => {
@@ -609,10 +618,10 @@ export function fileApplication(deps: Deps, c: Caller, applicationId: string, re
     if (app.applicantId === c.employee.employeeId) throw new AppError('FORBIDDEN', 'Another HR staff member must file your own application.');
     const finalStep = app.flow.findIndex((s) => s.section === '7C');
     const decision = sigs.get(finalStep)?.decision;
-    app.status = decision === 'DISAPPROVED' ? 'DISAPPROVED' : 'APPROVED';
+    app.status = finalStep < 0 ? 'FORWARDED' : decision === 'DISAPPROVED' ? 'DISAPPROVED' : 'APPROVED';
     app.hrRemarks = remarks ?? '';
     app.filedBy = c.employee.employeeId;
-    app.closedAt = nowIso(deps);
+    if (app.status !== 'FORWARDED') app.closedAt = nowIso(deps);
     try {
       app.pdfFileId = archive(ctx, app);
     } catch (e) {
@@ -622,4 +631,21 @@ export function fileApplication(deps: Deps, c: Caller, applicationId: string, re
     notifyApplicant(deps, app, ctx.employees.get(app.applicantId), '');
   });
   return result;
+}
+
+/**
+ * HR records what Central Office decided on leave it forwarded (the Regional Director's own).
+ * Approved leave is then deducted from the leave credits like any other.
+ */
+export function recordCentralOffice(deps: Deps, c: Caller, input: { applicationId: string; decision: 'APPROVED' | 'DISAPPROVED'; remarks?: string }): ApplicationDetail {
+  if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can record the Central Office decision.');
+  return mutate(deps, c, input.applicationId, (ctx, app) => {
+    if (app.status !== 'FORWARDED') throw new AppError('CONFLICT', 'This application is not waiting for Central Office.');
+    if (app.applicantId === c.employee.employeeId) throw new AppError('FORBIDDEN', 'Another HR staff member must record this on your own application.');
+    app.status = input.decision;
+    if (input.remarks) app.hrRemarks = [app.hrRemarks, input.remarks].filter(Boolean).join(' · ');
+    app.closedAt = nowIso(deps);
+    audit(deps, c.employee.employeeId, c.email, 'CENTRAL_OFFICE_DECISION', app.applicationId, { status: app.status, remarks: input.remarks });
+    notifyApplicant(deps, app, ctx.employees.get(app.applicantId), '');
+  });
 }
