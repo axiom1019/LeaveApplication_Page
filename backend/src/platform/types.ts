@@ -50,6 +50,8 @@ export interface Mail {
 /** Private file storage for specimen signatures and archived PDFs. */
 export interface Files {
   save(kind: 'signature' | 'pdf', name: string, base64: string, mimeType: string): string;
+  /** Saves text (the data export) into the private export folder. */
+  saveText(kind: 'export', name: string, text: string, mimeType: string): string;
   readBase64(fileId: string): string | null;
   trash(fileId: string): void;
 }

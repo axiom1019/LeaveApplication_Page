@@ -102,3 +102,7 @@ Production: `CONFIRM_PRODUCTION=yes npm run deploy:production`. It is refused un
 Approximate Google limits for Workspace accounts (Google can change them): 6 minutes per run, about 30 runs at once per user, about 1,500 email recipients a day (2,000 within dhsud.gov.ph), 10 million cells per spreadsheet, and no uptime guarantee for Apps Script. Archive applications yearly.
 
 **Move to a server** when the system serves the whole regional office, is joined with document routing or other modules, needs a link to payroll or HRIS, or the limits above cause failures. Migration keeps `services/` and `shared/` as they are and replaces `platform/gas.ts` with a database, file storage, SMTP mail and an HTML-to-PDF renderer; the Sheets and Drive records are imported. Google sign-in can stay.
+
+### Export data (for the move to the server)
+
+The system administrator can click **Setup → Settings → Export data**. It saves every sheet tab (row by row, as text) into one JSON file, `leave-app-export-<environment>-<date>.json`, in the private Drive folder "Online Application for Leave - Data exports (restricted)". The new full-stack app imports that file with `npm run import:gas <file>` or its "Import from GAS" page (see its `docs/migrate-from-gas.md`). The file holds personal data: keep it in that folder. Code: `backend/src/services/exportData.ts`, test: `exportData.test.ts`.
