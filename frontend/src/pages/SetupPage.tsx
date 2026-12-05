@@ -453,7 +453,50 @@ function SettingsTab() {
           Save settings
         </button>
       )}
+      {isAdmin && <ExportData />}
     </div>
+  );
+}
+
+/** Administrator: save every tab to one JSON file, for moving to the new full-stack app. */
+function ExportData() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState<{ fileName: string; total: number } | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await api('api_exportData', {});
+      const total = Object.values(r.counts).reduce((n, c) => n + c, 0);
+      setDone({ fileName: r.fileName, total });
+      toast('Data exported.');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="section-title" style={{ marginTop: 24 }}>
+        Export data
+      </div>
+      <p className="small muted" style={{ marginBottom: 10 }}>
+        Saves every sheet tab (staff, applications, signatures, credits, settings, audit log and the rest) as one JSON file in the private
+        &quot;Data exports&quot; folder in Drive. The new leave app imports this file. The file holds personal data: keep it in that folder.
+      </p>
+      {err && <div className="form-err">{err}</div>}
+      {done && (
+        <div className="notice ok">
+          Saved <b>{done.fileName}</b> ({done.total} rows) in the &quot;Data exports&quot; folder.
+        </div>
+      )}
+      <button className="btn" disabled={busy} onClick={() => void run()}>
+        {busy ? 'Exporting…' : 'Export data'}
+      </button>
+    </>
   );
 }
 
