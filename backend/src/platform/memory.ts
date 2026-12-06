@@ -96,6 +96,11 @@ export function createMemoryDeps(opts: { activeEmail?: string; ownerEmail?: stri
         stored.set(id, base64);
         return id;
       },
+      saveText: (kind, name, text) => {
+        const id = `file-${kind}-${++n}`;
+        stored.set(id, text);
+        return id;
+      },
       readBase64: (id) => stored.get(id) ?? null,
       trash: (id) => void stored.delete(id),
     },

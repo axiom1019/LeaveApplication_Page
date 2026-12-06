@@ -319,8 +319,12 @@ class SheetsDbProvider implements DbProvider {
 }
 
 
-const FOLDER_KEYS = { signature: 'SIGNATURE_FOLDER_ID', pdf: 'PDF_FOLDER_ID' } as const;
-const FOLDER_NAMES = { signature: `${APP_NAME} - Specimen signatures (restricted)`, pdf: `${APP_NAME} - Filed forms (restricted)` } as const;
+const FOLDER_KEYS = { signature: 'SIGNATURE_FOLDER_ID', pdf: 'PDF_FOLDER_ID', export: 'EXPORT_FOLDER_ID' } as const;
+const FOLDER_NAMES = {
+  signature: `${APP_NAME} - Specimen signatures (restricted)`,
+  pdf: `${APP_NAME} - Filed forms (restricted)`,
+  export: `${APP_NAME} - Data exports (restricted)`,
+} as const;
 
 /**
  * Private Drive folders owned by the app account. They are never shared: the app reads them
@@ -328,7 +332,7 @@ const FOLDER_NAMES = { signature: `${APP_NAME} - Specimen signatures (restricted
  */
 export function ensureFolders(): void {
   const props = PropertiesService.getScriptProperties();
-  for (const kind of ['signature', 'pdf'] as const) {
+  for (const kind of ['signature', 'pdf', 'export'] as const) {
     const id = props.getProperty(FOLDER_KEYS[kind]);
     if (id) {
       try {
@@ -354,6 +358,15 @@ const gasFiles: Files = {
     }
     const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, name);
     return DriveApp.getFolderById(folderId as string).createFile(blob).getId();
+  },
+  saveText(kind, name, text, mimeType) {
+    const props = PropertiesService.getScriptProperties();
+    let folderId = props.getProperty(FOLDER_KEYS[kind]);
+    if (!folderId) {
+      ensureFolders();
+      folderId = props.getProperty(FOLDER_KEYS[kind]);
+    }
+    return DriveApp.getFolderById(folderId as string).createFile(name, text, mimeType).getId();
   },
   readBase64(fileId) {
     try {

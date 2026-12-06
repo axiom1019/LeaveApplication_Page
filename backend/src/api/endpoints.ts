@@ -16,6 +16,7 @@ import { currentCaller, findActiveEmployeeByEmail, requestCode, requireCaller, r
 import { AppError, isAppError } from '../services/errors';
 import { activeSignatures, employeeDto, loadScheduleChanges } from '../services/model';
 import { form6FileName, form6Html } from '../services/printout';
+import { exportData } from '../services/exportData';
 import { importStaff } from '../services/importStaff';
 import { leaveCalendar } from '../services/leaveCalendar';
 
@@ -187,4 +188,5 @@ export const endpoints: Endpoints = {
     const v = parse(S.auditInput, input);
     return listAudit(deps, v.entityId, v.limit);
   }),
+  api_exportData: authed('api_exportData', (deps, c) => exportData(deps, c)),
 };

@@ -246,6 +246,13 @@ export interface ImportStaffRow {
   cocHours?: string;
 }
 
+/** api_exportData: the JSON file saved in the private "Data exports" Drive folder, and the rows per tab. */
+export interface ExportResult {
+  fileName: string;
+  fileId: string;
+  counts: Record<string, number>;
+}
+
 export interface ImportRowResult {
   /** Spreadsheet row number (the header is row 1). */
   row: number;
@@ -338,5 +345,6 @@ export interface ApiContract {
   api_mySignature: [Empty, { pngBase64: string | null }];
   api_saveMyProfile: [In<typeof S.saveMyProfileInput>, EmployeeDto];
   api_audit: [In<typeof S.auditInput>, AuditDto[]];
+  api_exportData: [Empty, ExportResult];
 }
 export type ApiName = keyof ApiContract;
