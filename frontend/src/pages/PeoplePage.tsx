@@ -11,6 +11,8 @@ export function PeoplePage() {
   const people = useLoad(() => api('api_listEmployees'));
   const divisions = useLoad(() => api('api_listDivisions'));
   const [edit, setEdit] = useState<EmployeeDto | 'new' | null>(null);
+  const [toggling, setToggling] = useState<EmployeeDto | null>(null);
+  const me = useSession().me.employee;
   const [q, setQ] = useState('');
   const shown = (people.data ?? []).filter((p) => !q || `${p.fullName} ${p.email} ${p.divisionName}`.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -56,9 +58,16 @@ export function PeoplePage() {
                   <td className="small">{p.employmentType === 'COS' ? 'COS' : 'Regular'}</td>
                   <td className="small">{p.roles.map((r) => ROLE_LABELS[r]).join(', ') || '—'}</td>
                   <td>
-                    <button className="btn" onClick={() => setEdit(p)}>
-                      Edit
-                    </button>
+                    <div className="actions" style={{ flexWrap: 'nowrap' }}>
+                      <button className="btn" onClick={() => setEdit(p)}>
+                        Edit
+                      </button>
+                      {p.employeeId !== me.employeeId && (
+                        <button className="btn" onClick={() => setToggling(p)} aria-label={`${p.isActive ? 'Deactivate' : 'Activate'} ${p.fullName}`}>
+                          {p.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -68,6 +77,16 @@ export function PeoplePage() {
           <Loading error={people.error} />
         )}
       </div>
+      {toggling && (
+        <ToggleActive
+          person={toggling}
+          onClose={() => setToggling(null)}
+          onSaved={() => {
+            setToggling(null);
+            people.reload();
+          }}
+        />
+      )}
       {edit && divisions.data && (
         <EmployeeForm
           person={edit === 'new' ? null : edit}
@@ -80,6 +99,74 @@ export function PeoplePage() {
         />
       )}
     </>
+  );
+}
+
+/** Confirms switching an account on or off. Inactive people cannot sign in; their applications and history stay. */
+function ToggleActive(props: { person: EmployeeDto; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const p = props.person;
+  const activate = !p.isActive;
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api('api_saveEmployee', {
+        employeeId: p.employeeId,
+        version: p.version,
+        email: p.email,
+        lastName: p.lastName,
+        firstName: p.firstName,
+        middleName: p.middleName || undefined,
+        divisionId: p.divisionId,
+        position: p.position,
+        salary: p.salary || undefined,
+        employmentType: p.employmentType,
+        soloParent: p.soloParent,
+        workSchedule: p.workSchedule,
+        roles: p.roles,
+        isActive: activate,
+      });
+      toast(activate ? `${p.fullName} can sign in again.` : `${p.fullName} is deactivated.`);
+      props.onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={activate ? 'Activate account?' : 'Deactivate account?'}
+      narrow
+      onClose={props.onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button type="button" className={`btn ${activate ? 'primary' : 'danger'}`} disabled={busy} onClick={() => void go()}>
+            {busy ? 'Saving…' : activate ? 'Activate' : 'Deactivate'}
+          </button>
+        </>
+      }
+    >
+      <p>
+        <b>{p.fullName}</b> ({p.email})
+      </p>
+      <p style={{ marginTop: 12 }}>
+        {activate
+          ? 'They will be able to sign in and file leave again.'
+          : 'They will be signed out and can no longer sign in or file leave. Their applications, leave credits and history are kept, and you can activate the account again at any time.'}
+      </p>
+      {err && (
+        <div className="form-err" role="alert" style={{ marginTop: 12 }}>
+          {err}
+        </div>
+      )}
+    </Modal>
   );
 }
 

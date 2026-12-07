@@ -574,3 +574,28 @@ describe('leave calendar access', () => {
     }
   });
 });
+
+describe('activating and deactivating accounts', () => {
+  const plain = (e: { middleName: string; salary: string }) => ({ middleName: e.middleName || undefined, salary: e.salary || undefined });
+
+  it('a deactivated person loses access at once and gets it back when activated', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    const staff = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.staff)!;
+    const off = ok(endpoints.api_saveEmployee(deps, { ...staff, ...plain(staff), isActive: false }));
+    expect(off.isActive).toBe(false);
+    as(deps, PEOPLE.staff);
+    expect(endpoints.api_myApplications(deps, {}).ok).toBe(false);
+    as(deps, PEOPLE.hr);
+    ok(endpoints.api_saveEmployee(deps, { ...off, ...plain(off), isActive: true }));
+    as(deps, PEOPLE.staff);
+    expect(endpoints.api_myApplications(deps, {}).ok).toBe(true);
+  });
+
+  it('nobody can deactivate their own account', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    const me = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.hr)!;
+    expect(err(endpoints.api_saveEmployee(deps, { ...me, ...plain(me), isActive: false })).message).toContain('your own account');
+  });
+});

@@ -49,6 +49,7 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
     const prev = input.employeeId ? all.find((e) => e.employeeId === input.employeeId) : undefined;
     if (input.employeeId && !prev) throw new AppError('NOT_FOUND', 'Employee not found.');
     if (prev && input.version !== undefined && prev.version !== input.version) throw new AppError('STALE_VERSION', 'Someone else changed this record. Reload and try again.');
+    if (prev && prev.employeeId === c.employee.employeeId && prev.isActive && !input.isActive) throw new AppError('VALIDATION', 'You cannot deactivate your own account.');
 
     // The administrator role is not given or removed here: setup gives it to the owner account and
     // the addresses in admins.local.json. Whoever has it keeps it.
