@@ -19,6 +19,11 @@ cpSync(`${root}backend/appsscript.json`, `${out}/appsscript.json`);
 const adminsFile = `${root}deploy/${env}/admins.local.json`;
 const admins = existsSync(adminsFile) ? JSON.parse(readFileSync(adminsFile, 'utf8')) : [];
 if (!Array.isArray(admins) || admins.some((a) => typeof a !== 'string' || !a.includes('@'))) throw new Error(`${adminsFile} must be a JSON array of email addresses`);
-writeFileSync(`${out}/Env.js`, `var APP_ENVIRONMENT = ${JSON.stringify(env)};\nvar EXTRA_ADMIN_EMAILS = ${JSON.stringify(admins)};\n`);
+// The link put in emails: the same dhsud.gov.ph form as the landing page (works with several Google accounts).
+const depFile = `${root}deploy/${env}/deployment.json`;
+const appUrl = existsSync(depFile)
+  ? `https://script.google.com/a/macros/dhsud.gov.ph/s/${JSON.parse(readFileSync(depFile, 'utf8')).deploymentId}/exec`
+  : '';
+writeFileSync(`${out}/Env.js`, `var APP_ENVIRONMENT = ${JSON.stringify(env)};\nvar EXTRA_ADMIN_EMAILS = ${JSON.stringify(admins)};\nvar APP_URL = ${JSON.stringify(appUrl)};\n`);
 if (admins.length) console.log(`Extra administrators: ${admins.length}`);
 console.log(`Assembled ${env} → deploy/${env}/build`);

@@ -7,6 +7,8 @@ import type { Db, DbProvider, Deps, Files } from './types';
 
 /** Written by scripts/assemble.mjs into Env.js. */
 declare const EXTRA_ADMIN_EMAILS: string[] | undefined;
+/** Set by scripts/assemble.mjs in Env.js: the deployment's dhsud.gov.ph link, the same one the landing page uses. */
+declare const APP_URL: string | undefined;
 
 const DB_ID_KEY = 'DB_SPREADSHEET_ID';
 const GROW_ROWS = 500;
@@ -418,7 +420,10 @@ export function createGasDeps(environment: string): Deps {
     pdf: {
       fromHtml: (html, fileName) => Utilities.base64Encode(Utilities.newBlob(html, 'text/html', 'form.html').getAs('application/pdf').setName(fileName).getBytes()),
     },
+    // getUrl() returns a different address from the one shared on the landing page, which is the one
+    // that works for people signed in to several Google accounts. It is only the fallback.
     appUrl: () => {
+      if (typeof APP_URL === 'string' && APP_URL) return APP_URL;
       try {
         return ScriptApp.getService().getUrl();
       } catch {
