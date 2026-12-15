@@ -73,8 +73,8 @@ export function othersText(code: string, other: string, hours?: number): string 
  * Leave credit rules (suggested to Ace 2026-11-25; change here if the office rules differ).
  * Regular staff earn 1.25 days of VL and SL a month. Forced leave (5) is taken from VL. Special
  * privilege leave (3) and COS wellness leave (5) are per calendar year and do not carry over.
- * CTO comes from compensatory overtime credits (COC) in hours; 8 hours make a day, and COCs lapse
- * a year after they were earned, the oldest used first.
+ * CTO comes from compensatory overtime credits (COC) in hours; 8 hours make a day, the oldest used
+ * first, and COCs lapse after December 31 of the year after they were earned (cocRules.ts).
  */
 export const CREDIT_RULES = {
   monthlyAccrual: 1.25,
@@ -83,7 +83,6 @@ export const CREDIT_RULES = {
   wellnessDays: 5,
   soloParentDays: 7,
   hoursPerDay: 8,
-  cocLapseMonths: 12,
 } as const;
 
 export function leaveType(code: string) {

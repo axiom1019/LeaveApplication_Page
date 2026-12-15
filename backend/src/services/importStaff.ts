@@ -138,6 +138,9 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
           created_by: c.employee.employeeId,
           created_at: today,
           deleted_at: '',
+          overtime_hours: '',
+          rate: '',
+          note: '',
         });
       }
       byEmail.set(email, e);

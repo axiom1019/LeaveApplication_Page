@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ApplicationDetail } from '@shared/api';
+import { COC_RULES } from '@shared/cocRules';
 import { ROLE_LABELS, WORK_SCHEDULE_INFO } from '@shared/constants';
 import { isWorkday, leaveDays, scheduleOn } from '@shared/schedule';
 import { formatInclusiveDates, formatLongDate } from '@shared/dates';
@@ -235,8 +236,8 @@ export function FileLeaveModal(props: { onClose: () => void; onFiled: (app: Appl
               error={errors['details.hours']}
               hint={
                 working
-                  ? `Up to ${days.hours} hours for the ${working} working day${working === 1 ? '' : 's'} you picked (${sched.hours}-hour days). For a half day, enter ${sched.hours / 2}.`
-                  : `Your workday is ${sched.hours} hours. Pick the dates below; for a half day, enter ${sched.hours / 2}.`
+                  ? `Up to ${days.hours} hours for the ${working} working day${working === 1 ? '' : 's'} you picked (${sched.hours}-hour days). CTO is taken in blocks of ${sched.hours / 2} (half day) or ${sched.hours} (whole day) hours, at most ${COC_RULES.maxCtoDays} working days at a time.`
+                  : `Your workday is ${sched.hours} hours. Pick the dates below. CTO is taken in blocks of ${sched.hours / 2} (half day) or ${sched.hours} (whole day) hours, at most ${COC_RULES.maxCtoDays} working days at a time.`
               }
             >
               <input

@@ -4,12 +4,15 @@
  * Regular staff: HR enters the VL and SL balance from the leave card with an "as of" date. The
  * app adds 1.25 days of each for every month since, and deducts approved leave dated after it.
  * Forced leave (taken from VL) and special privilege leave have yearly allowances.
- * Everyone: CTO from the COCs HR records (hours, 8 to a day, lapsing after a year, oldest used
- * first). Everyone also gets 5 days of wellness leave a year.
+ * Everyone: CTO from the COCs HR records (hours, 8 to a day, lapsing after December 31 of the year
+ * after they are earned, oldest used first). HR records a day's overtime and the app works out the COC
+ * (1 or 1.5 per hour, 2-hour minimum, 40 hours a month, 120-hour balance; shared/cocRules.ts). Each
+ * month a Certificate of COC Earned is issued. Everyone also gets 5 days of wellness leave a year.
  * Leave that is filed but not yet decided is shown "on hold" and already counts against what is
  * available, so nobody files the same days twice.
  */
-import type { CocDto, CreditLine, CreditsDto } from '@shared/api';
+import type { CocCertificateDto, CocCertificateUse, CocDto, CreditLine, CreditsDto } from '@shared/api';
+import { COC_RULES, cocExpiresOn, cocFromOvertime, cocLapsedOn, monthEnd, overtimeRate } from '@shared/cocRules';
 import { CREDIT_RULES } from '@shared/leaveTypes';
 import type { Db, Deps } from '../platform/types';
 import { audit } from './audit';
@@ -17,6 +20,7 @@ import { requireRole, type Caller } from './auth';
 import { AppError } from './errors';
 import { fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee } from './model';
 import { formatLongDate, manilaDate } from '@shared/dates';
+import { renderCocCertificate } from './cocCertificate';
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const ON_HOLD = new Set(['PENDING', 'FOR_FILING', 'FORWARDED']);
@@ -49,39 +53,73 @@ interface CocEntry {
   earnedOn: string;
   hours: number;
   reference: string;
+  /** Overtime hours rendered, when the COC was worked out from overtime (counts toward the monthly cap). */
+  overtimeHours: number | null;
+  rate: number | null;
+  note: string;
 }
+
+const numOrNull = (v: string | undefined) => (v ? Number(v) : null);
 
 function cocEntries(db: Db, employeeId: string): CocEntry[] {
   return db
     .readAll('CocEntries')
     .filter((r) => r.employee_id === employeeId && !r.deleted_at)
-    .map((r) => ({ entryId: r.entry_id, employeeId: r.employee_id, earnedOn: r.earned_on, hours: Number(r.hours) || 0, reference: r.reference }))
+    .map((r) => ({
+      entryId: r.entry_id,
+      employeeId: r.employee_id,
+      earnedOn: r.earned_on,
+      hours: Number(r.hours) || 0,
+      reference: r.reference,
+      overtimeHours: numOrNull(r.overtime_hours),
+      rate: numOrNull(r.rate),
+      note: r.note ?? '',
+    }))
     .sort((a, b) => a.earnedOn.localeCompare(b.earnedOn) || a.entryId.localeCompare(b.entryId));
 }
 
+interface CocTaken {
+  entryId: string;
+  date: string;
+  reference: string;
+  hours: number;
+}
+
 /**
- * Applies approved CTO to COCs, oldest first, using only COCs earned on or before the leave and
- * not yet lapsed on it. Returns each entry's remaining hours.
+ * Applies approved CTO (and HR's deductions) to COCs, oldest first, using only COCs earned on or before
+ * the leave and not yet lapsed on it. Returns each entry's remaining hours, and what each use took from
+ * which entry (for the back of the Certificate of COC Earned).
  */
-function cocRemaining(entries: CocEntry[], approvedCto: Application[]): Map<string, number> {
+function cocLedger(entries: CocEntry[], approvedCto: Application[]): { left: Map<string, number>; taken: CocTaken[] } {
   const earned = entries.filter((e) => e.hours > 0);
   const left = new Map(earned.map((e) => [e.entryId, e.hours]));
+  const taken: CocTaken[] = [];
   // HR's manual deductions (negative entries) are used up the same way as approved CTO.
   const uses = [
-    ...approvedCto.map((a) => ({ date: a.dates[0] ?? '', hours: ctoHours(a) })),
-    ...entries.filter((e) => e.hours < 0).map((e) => ({ date: e.earnedOn, hours: -e.hours })),
+    ...approvedCto.map((a) => ({ date: a.dates[0] ?? '', hours: ctoHours(a), reference: a.applicationId })),
+    ...entries.filter((e) => e.hours < 0).map((e) => ({ date: e.earnedOn, hours: -e.hours, reference: e.reference })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   for (const u of uses) {
     let need = u.hours;
     for (const e of earned) {
       if (need <= 0) break;
-      if (e.earnedOn > u.date || addMonths(e.earnedOn, CREDIT_RULES.cocLapseMonths) <= u.date) continue;
+      if (e.earnedOn > u.date || cocLapsedOn(e.earnedOn, u.date)) continue;
       const take = Math.min(need, left.get(e.entryId) ?? 0);
+      if (take <= 0) continue;
       left.set(e.entryId, (left.get(e.entryId) ?? 0) - take);
+      taken.push({ entryId: e.entryId, date: u.date, reference: u.reference, hours: take });
       need -= take;
     }
   }
-  return left;
+  return { left, taken };
+}
+
+const cocRemaining = (entries: CocEntry[], approvedCto: Application[]) => cocLedger(entries, approvedCto).left;
+
+/** Unused COC hours not lapsed on `today`. */
+function cocBalance(entries: CocEntry[], approvedCto: Application[], today: string): number {
+  const left = cocRemaining(entries, approvedCto);
+  return round(entries.filter((x) => x.hours > 0 && !cocLapsedOn(x.earnedOn, today)).reduce((n, x) => n + (left.get(x.entryId) ?? 0), 0));
 }
 
 /** Hours HR deducted by hand (CTO taken outside the app, corrections). */
@@ -133,12 +171,11 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
 
   // CTO: anyone can earn COC, regular and COS staff alike.
   const entries = cocEntries(db, e.employeeId);
-  const left = cocRemaining(entries, of(approved, 'CTO'));
-  const liveHours = entries.filter((x) => x.hours > 0 && addMonths(x.earnedOn, CREDIT_RULES.cocLapseMonths) > today).reduce((n, x) => n + (left.get(x.entryId) ?? 0), 0);
+  const liveHours = cocBalance(entries, of(approved, 'CTO'), today);
   const usedHours = hoursOf(of(approved, 'CTO')) + deductedHours(entries);
   const h = CREDIT_RULES.hoursPerDay;
   // "Earned" is what is still usable plus what was used, so earned − used = unexpired COC left.
-  const ctoLine = line('CTO', 'Compensatory Time-Off (CTO)', (liveHours + usedHours) / h, usedHours / h, hoursOf(of(held, 'CTO')) / h, `${round(liveHours)} hours of unexpired COC left (${h} hours = 1 day). COCs lapse ${CREDIT_RULES.cocLapseMonths} months after they are earned.`);
+  const ctoLine = line('CTO', 'Compensatory Time-Off (CTO)', (liveHours + usedHours) / h, usedHours / h, hoursOf(of(held, 'CTO')) / h, `${round(liveHours)} hours of unexpired COC left (${h} hours = 1 day). COCs lapse after December 31 of the year after they are earned.`);
 
   const wellnessLine = line('WELLNESS', 'Wellness Leave', CREDIT_RULES.wellnessDays, days(of(approved, 'WELLNESS').filter(inYear)), days(of(held, 'WELLNESS').filter(inYear)), `${CREDIT_RULES.wellnessDays} days for ${year}, not carried over`);
 
@@ -219,22 +256,48 @@ export function saveCredits(deps: Deps, c: Caller, input: { employeeId: string; 
 
 export function listCoc(deps: Deps, c: Caller, employeeId: string): CocDto[] {
   canView(c);
+  return cocList(deps, employeeId);
+}
+
+/** Your own COC entries, with the date each lapses. */
+export function myCoc(deps: Deps, c: Caller): CocDto[] {
+  return cocList(deps, c.employee.employeeId);
+}
+
+const approvedCtoOf = (db: Db, employeeId: string) =>
+  db.readAll('Applications').map(toApplication).filter((a) => a.applicantId === employeeId && a.leaveType === 'CTO' && a.status === 'APPROVED');
+
+function cocList(deps: Deps, employeeId: string): CocDto[] {
   const db = deps.db.get();
   const entries = cocEntries(db, employeeId);
-  const approvedCto = db.readAll('Applications').map(toApplication).filter((a) => a.applicantId === employeeId && a.leaveType === 'CTO' && a.status === 'APPROVED');
-  const left = cocRemaining(entries, approvedCto);
+  const left = cocRemaining(entries, approvedCtoOf(db, employeeId));
   const t = today(deps);
   return entries
     .map((e) => {
       if (e.hours < 0) return { ...e, kind: 'DEDUCTED' as const, hours: -e.hours, expiresOn: '', remainingHours: 0 };
-      const expiresOn = addMonths(e.earnedOn, CREDIT_RULES.cocLapseMonths);
-      return { ...e, kind: 'EARNED' as const, expiresOn, remainingHours: expiresOn > t ? round(left.get(e.entryId) ?? 0) : 0 };
+      const expiresOn = cocExpiresOn(e.earnedOn);
+      return { ...e, kind: 'EARNED' as const, expiresOn, remainingHours: cocLapsedOn(e.earnedOn, t) ? 0 : round(left.get(e.entryId) ?? 0) };
     })
     .reverse();
 }
 
-/** HR adds COC earned (overtime) or deducts hours (CTO taken outside the app, corrections). */
-export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earnedOn: string; hours: number; reference: string; kind?: 'EARNED' | 'DEDUCTED' }): CocDto[] {
+/** The COC a day's overtime earns, after the 2-hour minimum and the 40 and 120-hour caps. */
+function overtimeCoc(db: Db, emp: Employee, date: string, overtimeHours: number, t: string) {
+  const holidays = new Set(db.readAll('Holidays').map((h) => h.date));
+  const changes = loadScheduleChanges(db, emp.employeeId).get(emp.employeeId) ?? [];
+  const rate = overtimeRate(date, holidays, emp.workSchedule, changes);
+  const entries = cocEntries(db, emp.employeeId);
+  const month = date.slice(0, 7);
+  const earnedThisMonth = entries.filter((e) => e.overtimeHours !== null && e.earnedOn.slice(0, 7) === month).reduce((n, e) => n + e.hours, 0);
+  const balance = cocBalance(entries, approvedCtoOf(db, emp.employeeId), t);
+  return { rate, ...cocFromOvertime(overtimeHours, rate, earnedThisMonth, balance) };
+}
+
+/**
+ * HR records a day's overtime (the app works out the COC), adds COC hours as they are (a beginning
+ * balance or a correction), or deducts hours (CTO taken outside the app, corrections).
+ */
+export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earnedOn: string; hours: number; reference: string; kind?: 'OVERTIME' | 'EARNED' | 'DEDUCTED' }): CocDto[] {
   canManage(c);
   deps.lock.run(() => {
     const db = deps.db.get();
@@ -253,18 +316,39 @@ export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earn
         throw new AppError('VALIDATION', msg, { fields: { hours: msg } });
       }
     }
+    let hours = deduct ? -input.hours : input.hours;
+    let overtime: { overtimeHours: number; rate: number; note: string } | null = null;
+    if (input.kind === 'OVERTIME') {
+      const coc = overtimeCoc(db, toEmployee(e), input.earnedOn, input.hours, today(deps));
+      if (coc.credited <= 0) {
+        const msg = coc.note || 'This overtime earns no COC.';
+        throw new AppError('VALIDATION', msg, { fields: { hours: msg } });
+      }
+      hours = coc.credited;
+      overtime = { overtimeHours: input.hours, rate: coc.rate, note: coc.note };
+    } else if (!deduct) {
+      const cto = creditsFor(db, toEmployee(e), loadDivisions(db), today(deps)).lines.find((l) => l.code === 'CTO');
+      const balance = round(Math.max(0, cto?.available ?? 0) * CREDIT_RULES.hoursPerDay);
+      if (balance + input.hours > COC_RULES.balanceCapHours + 1e-9) {
+        const msg = `The COC balance may not go over ${COC_RULES.balanceCapHours} hours. Only ${round(Math.max(0, COC_RULES.balanceCapHours - balance))} more hours fit.`;
+        throw new AppError('VALIDATION', msg, { fields: { hours: msg } });
+      }
+    }
     const entryId = deps.uuid();
     db.append('CocEntries', {
       entry_id: entryId,
       employee_id: input.employeeId,
       earned_on: input.earnedOn,
-      hours: String(deduct ? -input.hours : input.hours),
+      hours: String(hours),
       reference: input.reference,
       created_by: c.employee.employeeId,
       created_at: new Date(deps.nowMs()).toISOString(),
       deleted_at: '',
+      overtime_hours: overtime ? String(overtime.overtimeHours) : '',
+      rate: overtime ? String(overtime.rate) : '',
+      note: overtime?.note ?? '',
     });
-    audit(deps, c.employee.employeeId, c.email, deduct ? 'DEDUCT_CTO' : 'ADD_COC', input.employeeId, { entryId, ...input });
+    audit(deps, c.employee.employeeId, c.email, deduct ? 'DEDUCT_CTO' : 'ADD_COC', input.employeeId, { entryId, ...input, ...(overtime ? { cocHours: hours, rate: overtime.rate, note: overtime.note } : {}) });
   });
   return listCoc(deps, c, input.employeeId);
 }
@@ -280,6 +364,78 @@ export function deleteCoc(deps: Deps, c: Caller, entryId: string): CocDto[] {
     return r.employee_id;
   });
   return listCoc(deps, c, employeeId);
+}
+
+// ---------------------------------------------------------------- Certificates of COC Earned
+
+/**
+ * Certificates of COC Earned (CSC-DBM JC No. 2, s. 2004, item 5.8 and Annex A): one for each month the
+ * person earned COC, issued at the end of that month, newest first. The back lists the CTO (and HR's
+ * deductions) taken from that month's COC. Nothing is stored; each is worked out when shown.
+ */
+export function certificatesFor(db: Db, e: Employee, t: string): CocCertificateDto[] {
+  const entries = cocEntries(db, e.employeeId);
+  const { taken } = cocLedger(entries, approvedCtoOf(db, e.employeeId));
+  const monthOf = new Map<string, string>();
+  const earned = new Map<string, number>();
+  for (const x of entries) {
+    if (x.hours <= 0) continue;
+    const month = x.earnedOn.slice(0, 7);
+    monthOf.set(x.entryId, month);
+    earned.set(month, (earned.get(month) ?? 0) + x.hours);
+  }
+  const out: CocCertificateDto[] = [];
+  for (const [month, hours] of earned) {
+    // One row per CTO or deduction, even if it took from several entries of the month.
+    const byUse = new Map<string, { date: string; reference: string; hours: number }>();
+    for (const tk of taken) {
+      if (monthOf.get(tk.entryId) !== month) continue;
+      const key = `${tk.date}|${tk.reference}`;
+      const row = byUse.get(key) ?? { date: tk.date, reference: tk.reference, hours: 0 };
+      row.hours += tk.hours;
+      byUse.set(key, row);
+    }
+    let remaining = hours;
+    const uses: CocCertificateUse[] = [...byUse.values()]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference))
+      .map((u) => {
+        remaining -= u.hours;
+        return { date: u.date, reference: u.reference, usedHours: round(u.hours), remainingHours: round(remaining) };
+      });
+    const dateIssued = monthEnd(month);
+    out.push({ employeeId: e.employeeId, employeeName: fullName(e), month, hours: round(hours), dateIssued, issued: t >= dateIssued, validUntil: cocExpiresOn(`${month}-01`), uses, remainingHours: round(remaining) });
+  }
+  return out.sort((a, b) => b.month.localeCompare(a.month));
+}
+
+export function myCertificates(deps: Deps, c: Caller): CocCertificateDto[] {
+  return certificatesFor(deps.db.get(), c.employee, today(deps));
+}
+
+export function listCertificates(deps: Deps, c: Caller, employeeId: string): CocCertificateDto[] {
+  canView(c);
+  const db = deps.db.get();
+  const e = loadEmployees(db).get(employeeId);
+  if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
+  return certificatesFor(db, e, today(deps));
+}
+
+/** The printable certificate: the person themselves, HR, the administrator and the Supervising AO. */
+export function certificateHtml(deps: Deps, c: Caller, employeeId: string, month: string): { html: string; fileName: string } {
+  const self = c.employee.employeeId === employeeId;
+  if (!self && !(['HR', 'ADMIN', 'SUPERVISING_AO'] as const).some((r) => c.roles.has(r))) throw new AppError('NOT_FOUND', 'Certificate not found.');
+  const db = deps.db.get();
+  const people = loadEmployees(db);
+  const e = people.get(employeeId);
+  if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
+  const certificate = certificatesFor(db, e, today(deps)).find((x) => x.month === month);
+  if (!certificate) throw new AppError('NOT_FOUND', 'No COC was earned that month.');
+  const holder = (role: 'REGIONAL_DIRECTOR' | 'SUPERVISING_AO') => {
+    const p = [...people.values()].find((x) => x.isActive && x.roles.includes(role));
+    return p ? fullName(p) : '';
+  };
+  const html = renderCocCertificate({ certificate, headOfOffice: holder('REGIONAL_DIRECTOR'), hrmo: holder('SUPERVISING_AO') });
+  return { html, fileName: `COC Certificate ${month} ${certificate.employeeName.replace(/[^A-Za-z0-9 .-]/g, '').trim()}.pdf` };
 }
 
 // ---------------------------------------------------------------- late and undertime
