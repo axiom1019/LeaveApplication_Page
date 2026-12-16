@@ -14,7 +14,7 @@ import logOut from 'react-useanimations/lib/logOut';
 import settings from 'react-useanimations/lib/settings';
 import user from 'react-useanimations/lib/user';
 import users from 'react-useanimations/lib/users';
-import { APP_NAME, ROLE_LABELS } from '@shared/constants';
+import { APP_FULL_NAME, APP_NAME, ROLE_LABELS } from '@shared/constants';
 import seal from './assets/seal.png';
 import { AnimatedIcon, type AnimatedIconData } from './components/AnimatedIcon';
 import { Centered, Loading } from './components/ui';
@@ -239,7 +239,10 @@ function Brand() {
   return (
     <div className="side-brand">
       <img src={seal} alt="" />
-      <span>{APP_NAME}</span>
+      <span>
+        {APP_NAME}
+        <small>{APP_FULL_NAME}</small>
+      </span>
     </div>
   );
 }

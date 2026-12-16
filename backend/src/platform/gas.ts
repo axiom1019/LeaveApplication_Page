@@ -322,10 +322,12 @@ class SheetsDbProvider implements DbProvider {
 
 
 const FOLDER_KEYS = { signature: 'SIGNATURE_FOLDER_ID', pdf: 'PDF_FOLDER_ID', export: 'EXPORT_FOLDER_ID' } as const;
+/* Kept under the old app name on purpose: the live Drive folders already have these names, and the
+   new full-stack app's import guide points people to them. Only used when a folder must be created. */
 const FOLDER_NAMES = {
-  signature: `${APP_NAME} - Specimen signatures (restricted)`,
-  pdf: `${APP_NAME} - Filed forms (restricted)`,
-  export: `${APP_NAME} - Data exports (restricted)`,
+  signature: 'Online Application for Leave - Specimen signatures (restricted)',
+  pdf: 'Online Application for Leave - Filed forms (restricted)',
+  export: 'Online Application for Leave - Data exports (restricted)',
 } as const;
 
 /**

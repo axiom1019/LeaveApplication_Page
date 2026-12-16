@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApplicationStatus } from '@shared/constants';
-import { APP_NAME, STATUS_LABELS } from '@shared/constants';
+import { APP_FULL_NAME, APP_NAME, STATUS_LABELS } from '@shared/constants';
 import seal from '../assets/seal.png';
 
 export function Modal(props: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; narrow?: boolean }) {
@@ -101,7 +101,10 @@ export function Centered({ children }: { children: ReactNode }) {
     <div className="centered">
       <div className="centered-brand">
         <img src={seal} alt="" />
-        <span>{APP_NAME}</span>
+        <span>
+          {APP_NAME}
+          <small>{APP_FULL_NAME}</small>
+        </span>
       </div>
       <div className="card centered-card">{children}</div>
     </div>
