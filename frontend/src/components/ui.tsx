@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { captureCalls, recallLoad, rememberLoad } from '../api/client';
 import type { ApplicationStatus } from '@shared/constants';
 import { APP_FULL_NAME, APP_NAME, STATUS_LABELS } from '@shared/constants';
 import seal from '../assets/seal.png';
@@ -139,14 +140,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const useToast = () => useContext(ToastCtx);
 
 /** Loads data with a reload function; keeps the last data while reloading. */
+/**
+ * Loads a page's data. A page seen before in this tab shows its last data at once (from memory)
+ * while the fresh copy loads, so moving between pages doesn't wait on Apps Script each time.
+ */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
+  const first = useRef<{ result: Promise<T>; key: string } | null>(null);
+  const [data, setData] = useState<T | null>(() => {
+    const call = captureCalls(fn);
+    call.result.catch(() => undefined); // the effect below reports errors
+    first.current = call;
+    return call.key ? ((recallLoad(call.key) as T | undefined) ?? null) : null;
+  });
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
-    fn().then(
-      (d) => live && (setData(d), setError(null)),
+    const call = first.current ?? captureCalls(fn);
+    first.current = null;
+    if (call.key) {
+      const seen = recallLoad(call.key) as T | undefined;
+      if (seen !== undefined) setData(seen);
+    }
+    call.result.then(
+      (d) => {
+        if (call.key) rememberLoad(call.key, d);
+        if (live) (setData(d), setError(null));
+      },
       (e: unknown) => live && setError(e instanceof Error ? e.message : 'Could not load.'),
     );
     return () => {
