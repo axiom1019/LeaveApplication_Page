@@ -181,9 +181,11 @@ export const saveCocInput = z.object({
   earnedOn: isoDate,
   hours: z.number().positive('Enter the hours').max(400).multipleOf(0.5, 'Use whole or half hours'),
   reference: text(200).min(1, 'Enter the reference or reason'),
-  kind: z.enum(['EARNED', 'DEDUCTED']).optional(),
+  /** OVERTIME: hours of overtime rendered; the app works out the COC. EARNED: COC hours as they are. */
+  kind: z.enum(['OVERTIME', 'EARNED', 'DEDUCTED']).optional(),
 });
 export const deleteCocInput = z.object({ entryId: id });
+export const cocCertificateRef = z.object({ employeeId: id, month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month') });
 
 const monday = isoDate.refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1, 'Choose a Monday');
 export const weekRef = z.object({ week: monday });

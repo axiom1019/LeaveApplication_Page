@@ -5,6 +5,7 @@ import { APPLICATION_STATUSES, STATUS_LABELS } from '@shared/constants';
 import { formatLongDate } from '@shared/dates';
 import { api } from '../api/client';
 import { ApplicationModal } from '../components/ApplicationModal';
+import { CocCertificates } from '../components/CocCertificates';
 import { CreditsTable, creditsCaption } from '../components/CreditsTable';
 import { FileLeaveModal } from '../components/FileLeaveModal';
 import { Loading, StatusPill, useLoad } from '../components/ui';
@@ -89,6 +90,9 @@ function MyCredits(props: { reloadKey: unknown }) {
           <p className="small muted" style={{ marginTop: 8 }}>
             {creditsCaption(credits.data)} Leave on hold is filed but not yet approved.
           </p>
+          <div style={{ marginTop: 16 }}>
+            <CocCertificates employeeId={credits.data.employeeId} mine reloadKey={props.reloadKey} />
+          </div>
         </>
       ) : (
         <Loading error={credits.error} />

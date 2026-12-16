@@ -1,7 +1,8 @@
 import type { ApplicationDetail, ApplicationSummary, SettingsDto, SignatureDto, StepDto } from '@shared/api';
-import { WORK_SCHEDULE_INFO, ROLE_LABELS, SECTION_LABELS, STATUS_LABELS, type Section } from '@shared/constants';
+import { WORK_SCHEDULE_INFO, ROLE_LABELS, SECTION_LABELS, STATUS_LABELS, type Section, type WorkSchedule } from '@shared/constants';
 import { formatInclusiveDates, manilaDate, manilaDateTime, normalizeDates } from '@shared/dates';
-import { leaveDays } from '@shared/schedule';
+import { leaveDays, scheduleOn } from '@shared/schedule';
+import { COC_RULES, ctoAvailmentProblem } from '@shared/cocRules';
 import { CREDIT_RULES, leaveType, leaveTypesFor } from '@shared/leaveTypes';
 import { creditsFor } from './credits';
 import type { LeaveForm, SignInput } from '@shared/schemas';
@@ -272,7 +273,7 @@ export function filingBlock(ctx: Ctx, e: Employee): string {
 const CLOSED = new Set(['CANCELLED', 'DISAPPROVED']);
 
 /** Refuses leave types the person is not entitled to, and CTO, wellness, SPL or solo parent leave beyond what is left. */
-function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], workingDays: number, all: Application[], hours?: number, maxHours?: number) {
+function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], workingDays: number, all: Application[], hours?: number, maxHours?: number, schedules: WorkSchedule[] = []) {
   if (!leaveTypesFor(me).some((t) => t.code === code)) {
     const msg =
       me.employmentType === 'COS'
@@ -288,6 +289,11 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
   if (code === 'CTO' && hours !== undefined && hours > cap) {
     const msg = `${hours} hours is more than the ${workingDays} working day${workingDays === 1 ? '' : 's'} you picked (${cap} hours).`;
     throw new AppError('VALIDATION', msg, { fields: { 'details.hours': msg } });
+  }
+  if (code === 'CTO') {
+    // CSC-DBM JC No. 2, s. 2004, 5.9: half or whole-day blocks of the schedule, at most 5 days per availment.
+    const problem = ctoAvailmentProblem(hours ?? workingDays * CREDIT_RULES.hoursPerDay, workingDays, schedules);
+    if (problem) throw new AppError('VALIDATION', problem, { fields: { [workingDays > COC_RULES.maxCtoDays ? 'dates' : 'details.hours']: problem } });
   }
   if (code === 'SPL') {
     // Special privilege leave is for the year it is filed in: filed on Dec 29 for Jan 1 to 3 is not allowed.
@@ -364,7 +370,8 @@ export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: L
     if (clash) {
       throw new AppError('CONFLICT', `You already have leave application ${clash.applicationId} covering some of these dates.`, { fields: { dates: 'Overlaps another application' } });
     }
-    checkCredits(ctx, me, form.leaveType, dates, workingDays, existing, form.leaveType === 'CTO' ? form.details.hours : undefined, days.hours);
+    const schedules = days.workDates.map((d) => scheduleOn(me.workSchedule, changes, d));
+    checkCredits(ctx, me, form.leaveType, dates, workingDays, existing, form.leaveType === 'CTO' ? form.details.hours : undefined, days.hours, schedules);
 
     const year = ctx.today.slice(0, 4);
     const prefix = `LA-${year}-`;

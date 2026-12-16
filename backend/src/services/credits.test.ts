@@ -74,13 +74,13 @@ describe('leave credits', () => {
     ok(file(deps, PEOPLE.cos, 'WELLNESS', ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08']));
   });
 
-  it('builds CTO from recorded COC hours, uses them up, and lets them lapse after a year', () => {
+  it('builds CTO from recorded COC hours, uses them up, and lets them lapse after Dec 31 of the next year', () => {
     const deps = seededDeps();
     expect(err(file(deps, PEOPLE.cos, 'CTO', ['2026-12-07'])).message).toContain('0 hours of Compensatory Time-Off');
     as(deps, PEOPLE.cos);
     expect(err(endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2026-11-20', hours: 8, reference: 'OT-1' })).code).toBe('FORBIDDEN');
     as(deps, PEOPLE.hr);
-    ok(endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2025-11-20', hours: 8, reference: 'Lapsed' }));
+    ok(endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2024-11-20', hours: 8, reference: 'Lapsed' }));
     ok(endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2026-11-20', hours: 12, reference: 'OT authority 2026-15' }));
     as(deps, PEOPLE.cos);
     expect(lineOf(ok(endpoints.api_myCredits(deps, {})), 'CTO').available).toBe(1.5);
@@ -185,7 +185,9 @@ describe('CTO in hours', () => {
     expect(cto.onHold).toBe(0.5);
     expect(cto.available).toBe(0.75);
     expect(err(file(deps, PEOPLE.cos, 'CTO', ['2026-12-09'], { hours: 6.5 })).code).toBe('VALIDATION');
-    ok(file(deps, PEOPLE.cos, 'CTO', ['2026-12-09'], { hours: 6 }));
+    // CTO is taken in half-day or whole-day blocks (JC No. 2, s. 2004, 5.9.1).
+    expect(err(file(deps, PEOPLE.cos, 'CTO', ['2026-12-09'], { hours: 6 })).message).toContain('blocks of 4');
+    ok(file(deps, PEOPLE.cos, 'CTO', ['2026-12-09'], { hours: 4 }));
   });
 });
 

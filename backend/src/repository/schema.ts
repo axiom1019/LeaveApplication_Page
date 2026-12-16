@@ -35,7 +35,7 @@ export const TABLES = {
   LeaveCredits: { id: 'employee_id', columns: ['employee_id', 'as_of', 'vl_balance', 'sl_balance', 'updated_by', 'updated_at'] },
   CocEntries: {
     id: 'entry_id',
-    columns: ['entry_id', 'employee_id', 'earned_on', 'hours', 'reference', 'created_by', 'created_at', 'deleted_at'],
+    columns: ['entry_id', 'employee_id', 'earned_on', 'hours', 'reference', 'created_by', 'created_at', 'deleted_at', 'overtime_hours', 'rate', 'note'],
   },
   /** Work schedule changes: from `effective_from` (a Monday) the person works `schedule`. */
   ScheduleChanges: {

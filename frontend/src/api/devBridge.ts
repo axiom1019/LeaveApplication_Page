@@ -20,6 +20,7 @@ endpoints.api_saveHoliday(deps, { date: '2026-12-30', name: 'Rizal Day' });
 endpoints.api_saveCredits(deps, { employeeId: deps.ids.staff, asOf: '2026-10-31', vlBalance: 12.5, slBalance: 9.75 });
 endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2026-10-17', hours: 8, reference: 'OT authority 2026-10-02' });
 endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2026-11-14', hours: 12, reference: 'OT authority 2026-11-05' });
+endpoints.api_saveCoc(deps, { employeeId: deps.ids.staff, earnedOn: '2026-11-28', hours: 4, reference: 'OT authority 2026-11-20', kind: 'OVERTIME' });
 deps.setActiveEmail(PEOPLE.staff);
 endpoints.api_fileLeave(deps, {
   idempotencyKey: '00000000-0000-4000-8000-0000000000aa',

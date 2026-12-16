@@ -171,6 +171,13 @@ export const endpoints: Endpoints = {
   api_listCoc: authed('api_listCoc', (deps, c, input) => credits.listCoc(deps, c, parse(S.employeeRef, input).employeeId)),
   api_saveCoc: authed('api_saveCoc', (deps, c, input) => credits.saveCoc(deps, c, parse(S.saveCocInput, input))),
   api_deleteCoc: authed('api_deleteCoc', (deps, c, input) => credits.deleteCoc(deps, c, parse(S.deleteCocInput, input).entryId)),
+  api_myCoc: authed('api_myCoc', (deps, c) => credits.myCoc(deps, c)),
+  api_myCocCertificates: authed('api_myCocCertificates', (deps, c) => credits.myCertificates(deps, c)),
+  api_listCocCertificates: authed('api_listCocCertificates', (deps, c, input) => credits.listCertificates(deps, c, parse(S.employeeRef, input).employeeId)),
+  api_cocCertificateHtml: authed('api_cocCertificateHtml', (deps, c, input) => {
+    const ref = parse(S.cocCertificateRef, input);
+    return credits.certificateHtml(deps, c, ref.employeeId, ref.month);
+  }),
   api_weekSchedules: authed('api_weekSchedules', (deps, c, input) => admin.weekSchedules(deps, c, parse(S.weekRef, input).week)),
   api_saveWeekSchedules: authed('api_saveWeekSchedules', (deps, c, input) => admin.saveWeekSchedules(deps, c, parse(S.saveWeekSchedulesInput, input))),
   api_importStaff: authed('api_importStaff', (deps, c, input) => {
