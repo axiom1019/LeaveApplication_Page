@@ -38,6 +38,7 @@ export function getToken(): string | null {
 }
 export function setToken(t: string | null) {
   memToken = t;
+  loaded.clear(); // another person's data must never show
   try {
     if (t) localStorage.setItem(TOKEN_KEY, t);
     else localStorage.removeItem(TOKEN_KEY);
@@ -107,14 +108,38 @@ const tell = () => {
   busyListeners.forEach((fn) => fn(n));
 };
 
+/*
+ * What each page last loaded, kept in memory until the tab closes. A page opened again shows it at
+ * once while the fresh copy loads (useLoad). Any save clears it, so a change is never hidden.
+ */
+const loaded = new Map<string, unknown>();
+export const recallLoad = (key: string) => loaded.get(key);
+export const rememberLoad = (key: string, value: unknown) => void loaded.set(key, value);
+let capture: string[] | null = null;
+/** Runs `run` and lists the API calls it starts straight away, as a key for what it loads. */
+export function captureCalls<T>(run: () => T): { result: T; key: string } {
+  const outer = capture;
+  capture = [];
+  try {
+    const result = run();
+    return { result, key: capture.join('|') };
+  } finally {
+    capture = outer;
+  }
+}
+
 export function api<K extends ApiName>(name: K, input?: ApiContract[K][0]): Promise<ApiContract[K][1]> {
   const id = `${name}:${JSON.stringify(input ?? {})}`;
+  capture?.push(id);
   const running = inFlight.get(id);
   if (running) return running as Promise<ApiContract[K][1]>;
-  const p = send(name, input).finally(() => {
+  const p = send(name, input);
+  const done = () => {
     inFlight.delete(id);
+    if (SAVES.test(name)) loaded.clear();
     tell();
-  });
+  };
+  p.then(done, done);
   inFlight.set(id, p);
   tell();
   return p;

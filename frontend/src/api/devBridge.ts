@@ -75,6 +75,6 @@ if (who === 'cos') {
 }
 
 export async function devTransport(name: ApiName, input: unknown): Promise<ApiResult<unknown>> {
-  await new Promise((r) => setTimeout(r, 120));
+  await new Promise((r) => setTimeout(r, Number(new URLSearchParams(location.search).get("delay") ?? 120)));
   return structuredClone(endpoints[name](deps, structuredClone(input)) as ApiResult<unknown>);
 }
