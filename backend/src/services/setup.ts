@@ -58,6 +58,8 @@ export function initializeDatabase(deps: Deps): { url: string; created: boolean 
           roles: ['ADMIN', 'HR'],
           signatureFileId: '',
           isActive: true,
+          removedAt: '',
+          removedBy: '',
           createdAt: now,
           updatedAt: now,
           version: 1,

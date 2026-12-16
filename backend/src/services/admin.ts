@@ -1,7 +1,7 @@
 import type { DivisionDto, EmployeeDto, OicDto, SettingsDto, WeekScheduleRow } from '@shared/api';
 import type { Role, WorkSchedule } from '@shared/constants';
 import { scheduleOn } from '@shared/schedule';
-import type { SaveEmployeeInput, SaveMyProfileInput, SettingsInput } from '@shared/schemas';
+import type { RemoveEmployeeInput, SaveEmployeeInput, SaveMyProfileInput, SettingsInput } from '@shared/schemas';
 import type { Deps } from '../platform/types';
 import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
@@ -44,7 +44,10 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
     const all = db.readAll('Employees').map(toEmployee);
     const email = input.email.toLowerCase();
     const dupe = all.find((e) => e.email === email && e.employeeId !== input.employeeId);
-    if (dupe) throw new AppError('CONFLICT', `${email} is already registered to ${fullName(dupe)}.`, { fields: { email: 'Already registered' } });
+    if (dupe) {
+      const where = dupe.removedAt ? ' (a removed account: tick "Show removed" on People and restore it)' : '';
+      throw new AppError('CONFLICT', `${email} is already registered to ${fullName(dupe)}${where}.`, { fields: { email: 'Already registered' } });
+    }
 
     const prev = input.employeeId ? all.find((e) => e.employeeId === input.employeeId) : undefined;
     if (input.employeeId && !prev) throw new AppError('NOT_FOUND', 'Employee not found.');
@@ -74,7 +77,10 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
       biometricId: prev?.biometricId ?? '',
       roles,
       signatureFileId: prev?.signatureFileId ?? '',
-      isActive: input.isActive,
+      // A removed account stays off until it is restored.
+      isActive: prev?.removedAt ? false : input.isActive,
+      removedAt: prev?.removedAt ?? '',
+      removedBy: prev?.removedBy ?? '',
       createdAt: prev?.createdAt ?? now(deps),
       updatedAt: now(deps),
       version: (prev?.version ?? 0) + 1,
@@ -89,6 +95,42 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
       workSchedule: e.workSchedule,
       before: prev ? { email: prev.email, roles: prev.roles, isActive: prev.isActive, soloParent: prev.soloParent, workSchedule: prev.workSchedule } : null,
     });
+    return employeeDto(e, divisions);
+  });
+}
+
+/**
+ * Remove an account (soft delete), e.g. a duplicate or someone who left. The row stays, so their
+ * applications, credits, DTR and the audit trail keep their name; the account is switched off, can't
+ * sign in, and is hidden from People and every picker. restore: true brings it back as active.
+ */
+export function removeEmployee(deps: Deps, c: Caller, input: RemoveEmployeeInput): EmployeeDto {
+  requireRole(c, 'HR', 'ADMIN');
+  return deps.lock.run(() => {
+    const db = deps.db.get();
+    const row = db.findOne('Employees', 'employee_id', input.employeeId);
+    if (!row) throw new AppError('NOT_FOUND', 'Employee not found.');
+    const prev = toEmployee(row);
+    const divisions = loadDivisions(db);
+    if (input.restore) {
+      if (!prev.removedAt) return employeeDto(prev, divisions);
+    } else {
+      if (prev.removedAt) return employeeDto(prev, divisions);
+      if (prev.employeeId === c.employee.employeeId) throw new AppError('VALIDATION', 'You cannot remove your own account.');
+      if (prev.roles.includes('ADMIN')) throw new AppError('VALIDATION', 'The system administrator account cannot be removed.');
+      const chiefOf = [...divisions.values()].find((d) => d.isActive && d.chiefEmployeeId === prev.employeeId);
+      if (chiefOf) throw new AppError('VALIDATION', `${fullName(prev)} is the chief of ${chiefOf.name}. Choose another chief under Setup first.`);
+    }
+    const e: Employee = {
+      ...prev,
+      isActive: !!input.restore,
+      removedAt: input.restore ? '' : now(deps),
+      removedBy: input.restore ? '' : c.employee.employeeId,
+      updatedAt: now(deps),
+      version: prev.version + 1,
+    };
+    db.replace('Employees', e.employeeId, employeeRow(e));
+    audit(deps, c.employee.employeeId, c.email, input.restore ? 'RESTORE_EMPLOYEE' : 'REMOVE_EMPLOYEE', e.employeeId, { email: e.email, name: fullName(e) });
     return employeeDto(e, divisions);
   });
 }

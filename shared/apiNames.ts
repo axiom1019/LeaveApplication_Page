@@ -23,6 +23,7 @@ export const API_NAMES = [
   'api_leaveCalendar',
   'api_listEmployees',
   'api_saveEmployee',
+  'api_removeEmployee',
   'api_listDivisions',
   'api_saveDivision',
   'api_listHolidays',

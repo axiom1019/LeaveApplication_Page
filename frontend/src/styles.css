@@ -292,6 +292,7 @@ table.grid .cell-sub { color: var(--ink-3); font-size: 0.75rem; margin-top: 2px;
 /* Leave calendar (HR): staff by division down the side, the month's working days across. */
 .cal-toggles { gap: 16px; }
 .cal-toggles .check { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.875rem; color: var(--ink-2); cursor: pointer; }
+.filters .check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .cal-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .cal-stats > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; display: flex; align-items: baseline; gap: 8px; }
 .cal-stats b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }

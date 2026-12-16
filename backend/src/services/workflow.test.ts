@@ -599,3 +599,45 @@ describe('activating and deactivating accounts', () => {
     expect(err(endpoints.api_saveEmployee(deps, { ...me, ...plain(me), isActive: false })).message).toContain('your own account');
   });
 });
+
+describe('removing accounts (soft delete)', () => {
+  it('a removed person cannot sign in, is kept on record, and can be restored', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    const off = ok(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff }));
+    expect(off.removed).toBe(true);
+    expect(off.isActive).toBe(false);
+    // Still on record for HR (People hides it unless "Show removed" is ticked).
+    expect(ok(endpoints.api_listEmployees(deps, {})).find((e) => e.employeeId === deps.ids.staff)?.removed).toBe(true);
+    as(deps, PEOPLE.staff);
+    expect(endpoints.api_myApplications(deps, {}).ok).toBe(false);
+    as(deps, PEOPLE.hr);
+    // Editing a removed account cannot switch it back on; only Restore does.
+    const plain = (e: { middleName: string; salary: string }) => ({ middleName: e.middleName || undefined, salary: e.salary || undefined });
+    expect(ok(endpoints.api_saveEmployee(deps, { ...off, ...plain(off), isActive: true })).isActive).toBe(false);
+    const back = ok(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff, restore: true }));
+    expect(back.removed).toBe(false);
+    expect(back.isActive).toBe(true);
+    as(deps, PEOPLE.staff);
+    expect(endpoints.api_myApplications(deps, {}).ok).toBe(true);
+  });
+
+  it('refuses to remove yourself, the administrator or a division chief', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.hr })).message).toContain('your own account');
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.owner })).message).toContain('administrator');
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.chief })).message).toContain('chief');
+    as(deps, PEOPLE.staff);
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.chief })).code).toBe('FORBIDDEN');
+  });
+
+  it('import refuses the email of a removed account', () => {
+    const deps = seededDeps();
+    as(deps, PEOPLE.hr);
+    ok(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff }));
+    const res = ok(endpoints.api_importStaff(deps, { apply: false, rows: [{ email: PEOPLE.staff, cocHours: '8' }] }));
+    expect(res[0]!.action).toBe('ERROR');
+    expect(res[0]!.problems.join(' ')).toContain('removed account');
+  });
+});
