@@ -165,8 +165,9 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
             .
           </p>
           {d.notLinked && <p className="notice">This person is not linked to the biometric device yet. HR links them on the Upload biometrics page.</p>}
+          <p className="phone-only muted small" style={{ marginBottom: 8 }}>Swipe the table sideways to see every column.</p>
           <div className="card table-wrap">
-            <table className="grid">
+            <table className="grid keep">
               <thead>
                 <tr>
                   <th>Day</th>

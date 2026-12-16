@@ -3,12 +3,48 @@ import type { ApplicationStatus } from '@shared/constants';
 import { APP_FULL_NAME, APP_NAME, STATUS_LABELS } from '@shared/constants';
 import seal from '../assets/seal.png';
 
+/**
+ * A pop-up window. Escape, a click outside it, or its × closes it, but once something has been typed
+ * or picked inside, those ask first ("Discard what you entered?"), so a half-filled form isn't lost
+ * by accident. The Cancel buttons in a footer still close it straight away. Tab stays inside it.
+ */
 export function Modal(props: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; narrow?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const dirty = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const askingRef = useRef(false);
+  askingRef.current = asking;
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+  const tryClose = useCallback(() => {
+    if (dirty.current && !askingRef.current) setAsking(true);
+    else if (!dirty.current) onCloseRef.current();
+  }, []);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (askingRef.current) setAsking(false);
+        else tryClose();
+      } else if (e.key === 'Tab' && ref.current) {
+        // Keep keyboard focus inside the pop-up.
+        const items = Array.from(
+          ref.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+        ).filter((el) => el.offsetParent !== null);
+        if (items.length === 0) return;
+        const first = items[0]!;
+        const last = items[items.length - 1]!;
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
     window.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
@@ -16,20 +52,45 @@ export function Modal(props: { title: string; subtitle?: string; onClose: () => 
       document.body.style.overflow = '';
       prev?.focus?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tryClose]);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className={`modal${props.narrow ? ' narrow' : ''}`} role="dialog" aria-modal="true" aria-label={props.title} tabIndex={-1} ref={ref}>
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
+      <div
+        className={`modal${props.narrow ? ' narrow' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+        tabIndex={-1}
+        ref={ref}
+        onInput={() => (dirty.current = true)}
+        onChange={() => (dirty.current = true)}
+        onPointerDown={(e) => {
+          // A pick that isn't an input (e.g. a day on the date picker or a signature drawn) also counts.
+          if ((e.target as HTMLElement).closest('.modal-body .cal, .modal-body canvas')) dirty.current = true;
+        }}
+      >
         <div className="modal-head">
           <div>
             <h2>{props.title}</h2>
             {props.subtitle && <p>{props.subtitle}</p>}
           </div>
-          <button className="x" onClick={props.onClose} aria-label="Close">
+          <button className="x" onClick={tryClose} aria-label="Close">
             ×
           </button>
         </div>
+        {asking && (
+          <div className="discard" role="alertdialog" aria-label="Discard changes?">
+            <span>Discard what you entered in this window?</span>
+            <span className="discard-actions">
+              <button className="btn" autoFocus onClick={() => setAsking(false)}>
+                Keep editing
+              </button>
+              <button className="btn danger" onClick={() => props.onClose()}>
+                Discard
+              </button>
+            </span>
+          </div>
+        )}
         <div className="modal-body">{props.children}</div>
         {props.footer && <div className="modal-foot">{props.footer}</div>}
       </div>
