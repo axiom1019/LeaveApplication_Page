@@ -152,6 +152,7 @@ export function summary(ctx: Ctx, app: Application): ApplicationSummary {
     applicantId: app.applicantId,
     applicantName: fullName(app),
     divisionName: ctx.divisions.get(app.divisionId)?.name ?? app.office,
+    divisionCode: ctx.divisions.get(app.divisionId)?.code ?? '',
     leaveType: app.leaveType,
     leaveTypeLabel: app.leaveType === 'OTHERS' && app.leaveTypeOther ? `Others: ${app.leaveTypeOther}` : t.label,
     inclusiveDates: formatInclusiveDates(app.dates),

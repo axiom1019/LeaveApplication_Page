@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import type { DivisionDto, EmployeeDto } from '@shared/api';
 import { ROLES, ROLE_LABELS, WORK_SCHEDULES, WORK_SCHEDULE_INFO, type Role, type WorkSchedule } from '@shared/constants';
 import { api, errorText, fieldErrors } from '../api/client';
-import { Field, Loading, Modal, useLoad, useToast } from '../components/ui';
+import { Field, Loading, Modal, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
 
 /** HR registers every user here: govmail, personal Google/email addresses for staff without govmail, and COS. */
@@ -19,7 +19,7 @@ export function PeoplePage() {
   const removedCount = (people.data ?? []).filter((p) => p.removed).length;
   const shown = (people.data ?? [])
     .filter((p) => showRemoved || !p.removed)
-    .filter((p) => !q || `${p.fullName} ${p.email} ${p.divisionName}`.toLowerCase().includes(q.toLowerCase()));
+    .filter((p) => !q || `${p.fullName} ${p.email} ${p.divisionName} ${p.divisionCode}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <div className="page-head">
@@ -63,7 +63,7 @@ export function PeoplePage() {
                   </td>
                   <td className="small">{p.email}</td>
                   <td className="small">
-                    {p.divisionName}
+                    <DivisionTag code={p.divisionCode} name={p.divisionName} />
                     <div className="muted">{p.position}</div>
                   </td>
                   <td className="small">{p.employmentType === 'COS' ? 'COS' : 'Regular'}</td>

@@ -274,6 +274,8 @@ export interface DtrDto {
   name: string;
   position: string;
   divisionName: string;
+  /** Short name (e.g. AFD), for tables on small screens. */
+  divisionCode: string;
   month: string;
   days: DtrDayDto[];
   totals: {
@@ -364,6 +366,8 @@ export interface AttendanceSummaryRow {
   employeeId: string;
   name: string;
   divisionName: string;
+  /** Short name (e.g. AFD), for tables on small screens. */
+  divisionCode: string;
   employmentType: 'REGULAR' | 'COS';
   linked: boolean;
   lateMinutes: number;

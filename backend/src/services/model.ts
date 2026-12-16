@@ -385,6 +385,7 @@ export function employeeDto(e: Employee, divisions: Map<string, Division>): Empl
     fullName: fullName(e),
     divisionId: e.divisionId,
     divisionName: divisions.get(e.divisionId)?.name ?? '',
+    divisionCode: divisions.get(e.divisionId)?.code ?? '',
     position: e.position,
     salary: e.salary,
     employmentType: e.employmentType,

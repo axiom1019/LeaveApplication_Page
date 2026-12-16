@@ -6,7 +6,7 @@ import { formatLongDate } from '@shared/dates';
 import { api, errorText, fieldErrors } from '../api/client';
 import { CocCertificates } from '../components/CocCertificates';
 import { CreditsTable, creditsCaption } from '../components/CreditsTable';
-import { Field, Loading, Modal, useLoad } from '../components/ui';
+import { Field, Loading, Modal, useLoad, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
 
 const avail = (c: CreditsDto, code: string) => c.lines.find((l) => l.code === code)?.available;
@@ -18,7 +18,7 @@ export function CreditsPage() {
   const list = useLoad(() => api('api_listCredits'));
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<CreditsDto | null>(null);
-  const rows = (list.data ?? []).filter((c) => !q || `${c.employeeName} ${c.divisionName}`.toLowerCase().includes(q.toLowerCase()));
+  const rows = (list.data ?? []).filter((c) => !q || `${c.employeeName} ${c.divisionName} ${c.divisionCode}`.toLowerCase().includes(q.toLowerCase()));
   const regular = rows.filter((c) => c.employmentType !== 'COS');
   const cos = rows.filter((c) => c.employmentType === 'COS');
   return (
@@ -60,7 +60,7 @@ export function CreditsPage() {
                   <tr key={c.employeeId}>
                     <td>
                       <b>{c.employeeName}</b>
-                      <div className="small muted">{c.divisionName}</div>
+                      <div className="small muted"><DivisionTag code={c.divisionCode} name={c.divisionName} /></div>
                     </td>
                     <td className="num">{c.asOf ? cell(avail(c, 'VL')) : <span className="muted">—</span>}</td>
                     <td className="num">{c.asOf ? cell(avail(c, 'SL')) : <span className="muted">—</span>}</td>
@@ -102,7 +102,7 @@ export function CreditsPage() {
                   <tr key={c.employeeId}>
                     <td>
                       <b>{c.employeeName}</b>
-                      <div className="small muted">{c.divisionName}</div>
+                      <div className="small muted"><DivisionTag code={c.divisionCode} name={c.divisionName} /></div>
                     </td>
                     <td className="num">{cell(avail(c, 'CTO'))}</td>
                     <td className="num">{cell(avail(c, 'WELLNESS'))}</td>

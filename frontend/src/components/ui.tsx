@@ -37,6 +37,11 @@ export function Modal(props: { title: string; subtitle?: string; onClose: () => 
   );
 }
 
+/** A division in a table: its short code (AFD, ORD…), with the full name on hover, so tables stay narrow. */
+export function DivisionTag(props: { code: string; name: string }) {
+  return <span title={props.name}>{props.code || props.name}</span>;
+}
+
 export function Field(props: { label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
     <label className="field">

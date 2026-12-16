@@ -4,7 +4,7 @@ import { WORK_SCHEDULE_INFO, type WorkSchedule } from '@shared/constants';
 import { addDays, formatLongDate } from '@shared/dates';
 import { mondayOf } from '@shared/schedule';
 import { api, errorText } from '../api/client';
-import { Loading, useLoad, useToast } from '../components/ui';
+import { Loading, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
 
 const SHORT: Record<WorkSchedule, string> = { STANDARD: 'Skeletal (8 h, Mon–Fri)', COMPRESSED: 'Compressed (10 h, Mon–Thu)' };
@@ -20,7 +20,7 @@ export function SchedulesPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const rows = (list.data ?? []).filter((r) => !q || `${r.employeeName} ${r.divisionName}`.toLowerCase().includes(q.toLowerCase()));
+  const rows = (list.data ?? []).filter((r) => !q || `${r.employeeName} ${r.divisionName} ${r.divisionCode}`.toLowerCase().includes(q.toLowerCase()));
   const current = (r: WeekScheduleRow) => edits[r.employeeId] ?? r.schedule;
   const changed = (list.data ?? []).filter((r) => edits[r.employeeId] && edits[r.employeeId] !== r.schedule);
   const go = (n: number) => {
@@ -91,7 +91,7 @@ export function SchedulesPage() {
                   <tr key={r.employeeId}>
                     <td>
                       <b>{r.employeeName}</b>
-                      <div className="small muted">{r.divisionName}</div>
+                      <div className="small muted"><DivisionTag code={r.divisionCode} name={r.divisionName} /></div>
                     </td>
                     <td>
                       <select
