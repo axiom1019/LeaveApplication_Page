@@ -6,6 +6,7 @@
  */
 import type { CocCertificateDto } from '@shared/api';
 import { formatLongDate } from '@shared/dates';
+import { DHSUD_SEAL_PNG_BASE64 } from './seal';
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -15,13 +16,22 @@ export interface CertificateView {
   headOfOffice: string;
   /** The HRMO (the Supervising Administrative Officer), before whom the CTO is claimed. */
   hrmo: string;
+  /** From Setup, as on the leave form's header. */
+  agencyName: string;
+  agencyAddress: string;
 }
 
 const CSS = `
   @page { size: A4; margin: 0.6in 0.7in; }
   body { font-family: Calibri, Arial, Helvetica, sans-serif; font-size: 11pt; color: #000; margin: 0; }
   .page { width: 6.85in; margin: 0 auto; }
-  .annex { text-align: right; font-size: 10pt; margin-bottom: 8px; }
+  .annex { text-align: right; font-size: 10pt; margin-bottom: 4px; }
+  .head { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  .head td { vertical-align: middle; }
+  .agency { text-align: center; line-height: 1.35; font-family: Arial, Helvetica, sans-serif; }
+  .agency .rp { font-size: 10pt; }
+  .agency .nm { font-weight: bold; font-size: 11pt; text-transform: uppercase; }
+  .agency .ad { font-weight: bold; font-style: italic; font-size: 8.5pt; }
   .side { font-size: 9pt; text-align: right; margin: 2px 0 6px; color: #333; }
   .card { border: 1.5px solid #000; padding: 18px 26px; }
   .front { min-height: 3.2in; }
@@ -78,6 +88,11 @@ export function renderCocCertificate(view: CertificateView): string {
     : `<div class="draft">Preview: ${esc(monthName(cert.month))} is not over yet. The certificate is issued at the end of the month.</div>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Certificate of COC Earned</title><style>${CSS}</style></head><body><div class="page">
   <div class="annex">Annex A</div>
+  <table class="head"><tr>
+    <td style="width:15%"><img src="data:image/png;base64,${DHSUD_SEAL_PNG_BASE64}" style="height:72px" alt="DHSUD seal"></td>
+    <td class="agency"><span class="rp">Republic of the Philippines</span><br><span class="nm">${esc(view.agencyName)}</span><br><span class="ad">${esc(view.agencyAddress)}</span></td>
+    <td style="width:15%"></td>
+  </tr></table>
   ${draft}
   <div class="side">Front</div>
   <div class="card front">

@@ -99,6 +99,8 @@ describe('CTO availment and the Certificate of COC Earned', () => {
     const html = ok(endpoints.api_cocCertificateHtml(deps, { employeeId: deps.ids.staff, month: '2026-11' })).html;
     expect(html).toContain('Certificate of COC Earned');
     expect(html).toContain('RAMON S. MENDOZA');
+    expect(html).toContain('Republic of the Philippines');
+    expect(html).toContain('data:image/png;base64,');
     expect(html).toContain('ANA S. GARCIA');
     deps.setActiveEmail(PEOPLE.cos);
     expect(err(endpoints.api_cocCertificateHtml(deps, { employeeId: deps.ids.staff, month: '2026-11' })).code).toBe('NOT_FOUND');

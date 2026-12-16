@@ -18,7 +18,7 @@ import type { Db, Deps } from '../platform/types';
 import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
 import { AppError } from './errors';
-import { fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee } from './model';
+import { fullName, readSettings, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee } from './model';
 import { formatLongDate, manilaDate } from '@shared/dates';
 import { renderCocCertificate } from './cocCertificate';
 
@@ -434,7 +434,8 @@ export function certificateHtml(deps: Deps, c: Caller, employeeId: string, month
     const p = [...people.values()].find((x) => x.isActive && x.roles.includes(role));
     return p ? fullName(p) : '';
   };
-  const html = renderCocCertificate({ certificate, headOfOffice: holder('REGIONAL_DIRECTOR'), hrmo: holder('SUPERVISING_AO') });
+  const settings = readSettings(db);
+  const html = renderCocCertificate({ certificate, headOfOffice: holder('REGIONAL_DIRECTOR'), hrmo: holder('SUPERVISING_AO'), agencyName: settings.agencyName, agencyAddress: settings.agencyAddress });
   return { html, fileName: `COC Certificate ${month} ${certificate.employeeName.replace(/[^A-Za-z0-9 .-]/g, '').trim()}.pdf` };
 }
 
