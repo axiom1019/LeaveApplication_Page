@@ -312,7 +312,7 @@ function CocLedger(props: { employeeId: string; onChanged: () => Promise<void>; 
                     <td className="small">{formatLongDate(x.earnedOn)}</td>
                     <td className="small">{x.kind === 'DEDUCTED' ? 'Deducted' : 'Earned'}</td>
                     <td className="num">{x.kind === 'DEDUCTED' ? `−${x.hours}` : x.hours}</td>
-                    <td className="small">{x.overtimeHours === null ? '' : `${x.overtimeHours} h × ${x.rate ?? 1}`}</td>
+                    <td className="small">{x.overtimeHours == null ? '' : `${x.overtimeHours} h × ${x.rate ?? 1}`}</td>
                     <td className="num">{x.kind === 'DEDUCTED' ? '' : x.remainingHours}</td>
                     <td className="small">{x.expiresOn ? formatLongDate(x.expiresOn) : ''}</td>
                     <td className="small">
