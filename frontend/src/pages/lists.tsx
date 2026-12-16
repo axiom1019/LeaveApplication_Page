@@ -26,7 +26,7 @@ export function AppList(props: { items: ApplicationSummary[]; showApplicant?: bo
               </span>
               <div className="meta">
                 {a.applicationId}
-                {props.showApplicant ? ` · ${a.divisionName} · ${a.leaveTypeLabel}` : ''} · filed {formatLongDate(a.filedOn)}
+                {props.showApplicant ? ` · ${a.divisionCode || a.divisionName} · ${a.leaveTypeLabel}` : ''} · filed {formatLongDate(a.filedOn)}
               </div>
             </span>
             <span className="side">

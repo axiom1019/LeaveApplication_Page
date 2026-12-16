@@ -338,6 +338,7 @@ function buildDtr(data: DtrData, person: Employee, month: string): DtrDto {
     name: fullName(person),
     position: person.position,
     divisionName: data.divisions.get(person.divisionId)?.name ?? '',
+    divisionCode: data.divisions.get(person.divisionId)?.code ?? '',
     month,
     days,
     totals: {
@@ -483,6 +484,7 @@ function summaryRows(db: Db, month: string): AttendanceSummaryRow[] {
         employeeId: p.employeeId,
         name: `${p.lastName}, ${p.firstName}`,
         divisionName: dtr.divisionName,
+        divisionCode: dtr.divisionCode,
         employmentType: p.employmentType,
         linked: !dtr.notLinked,
         lateMinutes: dtr.totals.lateMinutes,

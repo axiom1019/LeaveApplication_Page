@@ -366,6 +366,7 @@ export function weekSchedules(deps: Deps, c: Caller, week: string): WeekSchedule
         employeeId: e.employeeId,
         employeeName: fullName(e),
         divisionName: divisions.get(e.divisionId)?.name ?? '',
+        divisionCode: divisions.get(e.divisionId)?.code ?? '',
         usual: e.workSchedule,
         schedule: scheduleOn(e.workSchedule, list, week),
         setThisWeek: list.some((x) => x.from === week),

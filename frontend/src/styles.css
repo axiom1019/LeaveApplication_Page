@@ -159,7 +159,7 @@ table.grid th { font-size: 0.75rem; font-weight: 500; text-transform: uppercase;
 .field .hint { color: var(--ink-3); font-size: 0.75rem; margin-top: 6px; }
 .field .err, .form-err { color: var(--danger); font-size: 0.75rem; margin-top: 6px; }
 .form-err { background: var(--red-soft); border: 1px solid #fecdca; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.875rem; }
-input[type='text'], input[type='email'], input[type='date'], input[type='number'], select, textarea {
+input[type='text'], input[type='email'], input[type='date'], input[type='month'], input[type='number'], select, textarea {
   display: block; width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: var(--surface); font-size: 0.875rem;
 }
 input::placeholder, textarea::placeholder { color: var(--ink-3); }
@@ -293,6 +293,7 @@ table.grid .cell-sub { color: var(--ink-3); font-size: 0.75rem; margin-top: 2px;
 .cal-toggles { gap: 16px; }
 .cal-toggles .check { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.875rem; color: var(--ink-2); cursor: pointer; }
 .filters .check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.filters .field { margin-bottom: 0; }
 .cal-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .cal-stats > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; display: flex; align-items: baseline; gap: 8px; }
 .cal-stats b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }

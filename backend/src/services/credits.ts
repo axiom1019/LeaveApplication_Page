@@ -210,6 +210,7 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
     employeeId: e.employeeId,
     employeeName: fullName(e),
     divisionName: divisions.get(e.divisionId)?.name ?? '',
+    divisionCode: divisions.get(e.divisionId)?.code ?? '',
     employmentType: e.employmentType,
     asOf,
     vlBalance,

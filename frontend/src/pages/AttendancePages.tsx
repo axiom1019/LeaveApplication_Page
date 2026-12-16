@@ -28,7 +28,7 @@ import { DTR_STATUS_LABELS, hoursMinutes } from '@shared/dtrRules';
 import { XlsReadError, readXls } from '@shared/xls';
 import { api, errorText, fieldErrors } from '../api/client';
 import { downloadBase64, printHtml } from '../components/print';
-import { Field, Loading, Modal, useLoad, useToast } from '../components/ui';
+import { Field, Loading, Modal, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
 import { parseCsv } from './ImportPage';
 
@@ -737,11 +737,11 @@ export function AttendanceSummaryPage({ onOpen }: { onOpen: (who: string, month:
               {rows.map((r) => (
                 <tr key={r.employeeId}>
                   <td>
-                    <button className="btn" style={{ minWidth: 0, border: 0, padding: 0, color: 'var(--brand)', background: 'none' }} onClick={() => onOpen(r.employeeId, month)}>
+                    <button className="btn" style={{ minWidth: 0, minHeight: 0, height: 'auto', border: 0, padding: 0, color: 'var(--brand)', background: 'none', textAlign: 'left' }} onClick={() => onOpen(r.employeeId, month)}>
                       {r.name}
                     </button>
                   </td>
-                  <td className="small muted">{r.divisionName}</td>
+                  <td className="small muted"><DivisionTag code={r.divisionCode} name={r.divisionName} /></td>
                   <td>{r.lateMinutes ? `${r.lateMinutes} min (${r.lateDays} days)` : ''}</td>
                   <td>{r.undertimeMinutes ? `${r.undertimeMinutes} min` : ''}</td>
                   <td>{r.absentDays || ''}</td>
