@@ -47,7 +47,7 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
     <Centered>
       <div className="kicker">DHSUD Region 10</div>
       <h1>Sign in</h1>
-      <p className="lead">File CSC Form No. 6 online, print it ready to sign, and follow its status.</p>
+      <p className="lead">DHSUD Region 10 staff records. File your leave (CSC Form No. 6) online, print it ready to sign, and follow its status.</p>
 
       {!props.denied && props.googleEmail && (
         <div className="notice info">

@@ -1,4 +1,6 @@
-export const APP_NAME = 'Online Application for Leave';
+/** The app's name everywhere people see it (renamed from "Online Application for Leave", 2026-12-16). Leave is one part of it. */
+export const APP_NAME = 'HRIS';
+export const APP_FULL_NAME = 'Human Resource Information System';
 export const TIMEZONE = 'Asia/Manila';
 /** Who people contact when they can't sign in (owner request, 2026-12-03). */
 export const SYSTEM_ADMIN = 'Arvin Ian S. Pelonia';

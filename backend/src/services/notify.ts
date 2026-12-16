@@ -18,7 +18,7 @@ function send(deps: Deps, to: string, subject: string, body: string): void {
       return;
     }
     const link = deps.appUrl();
-    deps.mail.send(to, subject, `${body}\n\nOpen the Online Application for Leave: ${link}\n\nThis is an automatic message. Please do not reply.`);
+    deps.mail.send(to, subject, `${body}\n\nOpen the DHSUD Region 10 HRIS: ${link}\n\nThis is an automatic message. Please do not reply.`);
   } catch (e) {
     deps.log('error', 'Email failed', { subject, error: e instanceof Error ? e.message : String(e) });
   }

@@ -1,4 +1,6 @@
-# Online Application for Leave
+# HRIS (DHSUD Region 10)
+
+The app was named "Online Application for Leave" until 2026-12-16. Leave is now one part of the HRIS.
 
 DHSUD Region 10. Staff file CSC Form No. 6 (Application for Leave, Revised 2020) in one online form, print it ready to sign, and follow it through the three signatories. A signatory who is away from the office can e-sign their section from the app.
 
