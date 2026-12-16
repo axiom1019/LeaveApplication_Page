@@ -1,0 +1,123 @@
+/*
+ * Attendance and the DTR in the GAS app: upload with AC-No. matching, the month's DTR, CS Form 48 with
+ * bold corrected times, Travel Orders and Locator Slips, HR fixes kept on re-upload, the summary and the
+ * tardiness feed, and no COC on a late day. Names are made up.
+ */
+import { describe, expect, it } from 'vitest';
+import type { ApiResult } from '@shared/api';
+import { readBiometricTable } from '@shared/attendance';
+import { dtrDay } from '@shared/dtrRules';
+import { endpoints } from '../api/endpoints';
+import { PEOPLE, seededDeps } from '../testing/fixtures';
+
+type Deps = ReturnType<typeof seededDeps>;
+function ok<T>(r: ApiResult<T>): T {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.data;
+}
+function err<T>(r: ApiResult<T>) {
+  if (r.ok) throw new Error('expected an error');
+  return r.error;
+}
+const as = (deps: Deps, email: string) => deps.setActiveEmail(email);
+const NOW = Date.parse('2026-12-16T03:00:00Z');
+
+/** Morning and afternoon rows for one person and day, as the device report gives them. */
+const day = (acNo: string, name: string, date: string, amIn: string, amOut: string, pmIn: string, pmOut: string) => [
+  { acNo, name, date, part: 'AM' as const, clockIn: amIn, clockOut: amOut },
+  { acNo, name, date, part: 'PM' as const, clockIn: pmIn, clockOut: pmOut },
+];
+
+function upload(deps: Deps, rows: ReturnType<typeof day>, links: { acNo: string; employeeId: string | null }[] = []) {
+  as(deps, PEOPLE.hr);
+  return endpoints.api_uploadAttendance(deps, { apply: true, fileName: 'report.xls', rows, links });
+}
+
+describe('attendance (GAS)', () => {
+  it('reads the device report and works out late and undertime', () => {
+    const table = [
+      ['Emp No.', 'AC-No.', 'Name', 'Date', 'Timetable', 'Clock In', 'Clock Out'],
+      ['1', '7', 'Bautista Carlo', '26/11/2026', 'Morning', '7:05', '12:00'],
+      ['1', '7', 'Bautista Carlo', '26/11/2026', 'Afternoon', '12:40', '15:50'],
+    ];
+    const read = readBiometricTable(table);
+    expect(read.problems).toEqual([]);
+    expect(read.rows[0]).toMatchObject({ acNo: '7', date: '2026-11-26', part: 'AM', clockIn: '07:05' });
+    expect(dtrDay({ amIn: '07:05', amOut: '12:00', pmIn: '12:40', pmOut: '15:50' }, 'STANDARD', true, false)).toMatchObject({ status: 'OK', lateMinutes: 5, undertimeMinutes: 10, late: true });
+  });
+
+  it('suggests the person by name, links the AC-No. on save, and builds the DTR', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    const rows = day('7', 'BAUTISTA CARLO', '2026-11-26', '07:05', '12:00', '12:40', '16:00');
+    as(deps, PEOPLE.hr);
+    const preview = ok(endpoints.api_uploadAttendance(deps, { apply: false, fileName: 'r.xls', rows, links: [] }));
+    expect(preview.people[0]).toMatchObject({ acNo: '7', match: 'SUGGESTED', employeeId: deps.ids.staff });
+    // Saving needs HR to confirm the suggestion (it is not linked yet).
+    expect(err(upload(deps, rows)).message).toContain('nothing to save');
+    const saved = ok(upload(deps, rows, [{ acNo: '7', employeeId: deps.ids.staff }]));
+    expect(saved).toMatchObject({ saved: true, daysToSave: 1 });
+    expect(ok(endpoints.api_listUploads(deps, {}))).toHaveLength(1);
+
+    as(deps, PEOPLE.staff);
+    const dtr = ok(endpoints.api_dtr(deps, { month: '2026-11' }));
+    expect(dtr.notLinked).toBe(false);
+    expect(dtr.days.find((d) => d.date === '2026-11-26')).toMatchObject({ amIn: '07:05', status: 'OK', lateMinutes: 5, late: true });
+    expect(dtr.totals).toMatchObject({ lateMinutes: 5, lateDays: 1 });
+    // Staff see only their own.
+    expect(err(endpoints.api_dtr(deps, { month: '2026-11', employeeId: deps.ids.cos })).code).toBe('FORBIDDEN');
+  });
+
+  it('keeps old punches the new file leaves blank, and HR fixes stay through uploads (bold on the form)', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    ok(upload(deps, day('7', 'X', '2026-11-26', '07:00', '', '12:40', '16:00'), [{ acNo: '7', employeeId: deps.ids.staff }]));
+    ok(upload(deps, day('7', 'X', '2026-11-26', '', '', '', '16:05')));
+    as(deps, PEOPLE.hr);
+    let d = ok(endpoints.api_dtr(deps, { month: '2026-11', employeeId: deps.ids.staff })).days.find((x) => x.date === '2026-11-26');
+    expect(d).toMatchObject({ amIn: '07:00', amOut: '', pmOut: '16:05', status: 'INCOMPLETE' });
+
+    ok(endpoints.api_correctDay(deps, { employeeId: deps.ids.staff, date: '2026-11-26', amIn: '07:00', amOut: '12:01', pmIn: '12:40', pmOut: '16:05', reason: 'Forgot to punch out, per logbook' }));
+    ok(upload(deps, day('7', 'X', '2026-11-26', '07:30', '', '', '')));
+    d = ok(endpoints.api_dtr(deps, { month: '2026-11', employeeId: deps.ids.staff })).days.find((x) => x.date === '2026-11-26');
+    expect(d).toMatchObject({ amIn: '07:00', amOut: '12:01', status: 'OK', correctedTimes: ['amOut'], correction: { reason: 'Forgot to punch out, per logbook' } });
+    const form = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', employeeId: deps.ids.staff }));
+    expect(form.html).toContain('<td>7:00</td><td><b>12:01</b></td><td>12:40</td><td>4:05</td>');
+    expect(form.html).toContain('RAMON S. MENDOZA');
+
+    as(deps, PEOPLE.staff);
+    expect(err(endpoints.api_correctDay(deps, { employeeId: deps.ids.staff, date: '2026-11-26', amIn: '', amOut: '', pmIn: '', pmOut: '', reason: 'x' })).code).toBe('FORBIDDEN');
+  });
+
+  it('lets staff add a Travel Order or Locator Slip that excuses the day', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    as(deps, PEOPLE.staff);
+    const mark = ok(endpoints.api_addTravelMark(deps, { kind: 'TRAVEL_ORDER', number: '2026-15', dateFrom: '2026-11-24', dateTo: '2026-11-25' }));
+    ok(endpoints.api_addTravelMark(deps, { kind: 'LOCATOR_SLIP', number: '88', dateFrom: '2026-11-27', dateTo: '2026-11-27', part: 'AM' }));
+    const dtr = ok(endpoints.api_dtr(deps, { month: '2026-11' }));
+    expect(dtr.days.find((d) => d.date === '2026-11-24')?.status).toBe('TRAVEL');
+    expect(dtr.marks).toHaveLength(2);
+    const html = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11' })).html;
+    expect(html).toContain('T.O. No. 2026-15');
+    expect(err(endpoints.api_addTravelMark(deps, { kind: 'LOCATOR_SLIP', number: '9', dateFrom: '2026-11-27', dateTo: '2026-11-28', part: 'PM' })).code).toBe('VALIDATION');
+    as(deps, PEOPLE.cos);
+    expect(err(endpoints.api_removeTravelMark(deps, { markId: mark.markId })).code).toBe('NOT_FOUND');
+    as(deps, PEOPLE.staff);
+    ok(endpoints.api_removeTravelMark(deps, { markId: mark.markId }));
+    expect(ok(endpoints.api_dtr(deps, { month: '2026-11' })).marks).toHaveLength(1);
+  });
+
+  it('sums up the month, sends late + undertime to leave credits once, and refuses COC on a late day', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    ok(upload(deps, day('7', 'X', '2026-11-26', '07:05', '12:00', '12:40', '15:50'), [{ acNo: '7', employeeId: deps.ids.staff }]));
+    as(deps, PEOPLE.hr);
+    const rows = ok(endpoints.api_attendanceSummary(deps, { month: '2026-11' }));
+    expect(rows.find((r) => r.employeeId === deps.ids.staff)).toMatchObject({ lateMinutes: 5, undertimeMinutes: 10, linked: true, sentMinutes: null });
+    ok(endpoints.api_sendDtrTardiness(deps, { month: '2026-11' }));
+    expect(ok(endpoints.api_sendDtrTardiness(deps, { month: '2026-11' })).sent).toBe(1);
+    const t = ok(endpoints.api_listTardiness(deps, { employeeId: deps.ids.staff }));
+    expect(t.map((x) => [x.minutes, x.remarks])).toEqual([[15, 'From DTR: late 5 min, undertime 10 min']]);
+    expect(err(endpoints.api_sendDtrTardiness(deps, { month: '2027-01' })).code).toBe('VALIDATION');
+
+    const coc = endpoints.api_saveCoc(deps, { employeeId: deps.ids.staff, earnedOn: '2026-11-26', hours: 3, reference: 'OT', kind: 'OVERTIME' });
+    expect(err(coc).message).toContain('late');
+  });
+});

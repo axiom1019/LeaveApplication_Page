@@ -21,6 +21,7 @@ import { AppError } from './errors';
 import { fullName, readSettings, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee } from './model';
 import { formatLongDate, manilaDate } from '@shared/dates';
 import { renderCocCertificate } from './cocCertificate';
+import { wasLate } from './attendance';
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const ON_HOLD = new Set(['PENDING', 'FOR_FILING', 'FORWARDED']);
@@ -319,6 +320,11 @@ export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earn
     let hours = deduct ? -input.hours : input.hours;
     let overtime: { overtimeHours: number; rate: number; note: string } | null = null;
     if (input.kind === 'OVERTIME') {
+      // Office rule (Ace, 2026-12-16): someone late that day earns no COC or overtime for it.
+      if (wasLate(db, input.employeeId, input.earnedOn)) {
+        const msg = 'The DTR shows this person was late that day, so the day earns no COC (office rule).';
+        throw new AppError('VALIDATION', msg, { fields: { earnedOn: msg } });
+      }
       const coc = overtimeCoc(db, toEmployee(e), input.earnedOn, input.hours, today(deps));
       if (coc.credited <= 0) {
         const msg = coc.note || 'This overtime earns no COC.';

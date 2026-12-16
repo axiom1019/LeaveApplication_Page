@@ -21,6 +21,8 @@ export interface Employee {
   /** HR marked this person a solo parent: 7 days of solo parent leave a year (RA 8972). */
   soloParent: boolean;
   workSchedule: WorkSchedule;
+  /** AC-No. on the biometric device; '' until HR links it on an upload. */
+  biometricId: string;
   roles: Role[];
   signatureFileId: string;
   isActive: boolean;
@@ -47,6 +49,7 @@ export function toEmployee(r: RowOf<'Employees'>): Employee {
     employmentType: (r.employment_type as EmploymentType) || 'REGULAR',
     soloParent: bool(r.solo_parent ?? ''),
     workSchedule: r.work_schedule === 'COMPRESSED' ? 'COMPRESSED' : 'STANDARD',
+    biometricId: (r.biometric_id ?? '').trim(),
     roles: r.roles.split(',').map((s) => s.trim()).filter((s): s is Role => (ROLES as readonly string[]).includes(s)),
     signatureFileId: r.signature_file_id,
     isActive: bool(r.is_active),
@@ -69,6 +72,7 @@ export function employeeRow(e: Employee): RowOf<'Employees'> {
     employment_type: e.employmentType,
     solo_parent: boolCell(e.soloParent),
     work_schedule: e.workSchedule,
+    biometric_id: e.biometricId,
     roles: e.roles.join(','),
     signature_file_id: e.signatureFileId,
     is_active: boolCell(e.isActive),

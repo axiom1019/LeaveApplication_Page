@@ -113,6 +113,7 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
         employmentType: type ? (cos ? 'COS' : 'REGULAR') : (prev?.employmentType ?? 'REGULAR'),
         soloParent: r.soloParent?.trim() ? yes(r.soloParent) && !cos : (prev?.soloParent ?? false),
         workSchedule: schedule ? (schedule.startsWith('comp') ? 'COMPRESSED' : 'STANDARD') : (prev?.workSchedule ?? 'STANDARD'),
+        biometricId: prev?.biometricId ?? '',
         roles: prev?.roles ?? [],
         signatureFileId: prev?.signatureFileId ?? '',
         isActive: prev?.isActive ?? true,

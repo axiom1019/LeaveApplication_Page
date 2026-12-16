@@ -3,6 +3,7 @@ import type { LeaveTypeCode } from './leaveTypes';
 import type { ScheduleChange } from './schedule';
 import type { z } from 'zod';
 import type * as S from './schemas';
+import type * as A from './attendance';
 
 export type ApiError = { code: ErrorCode; message: string; details?: unknown };
 export type ApiResult<T> = { ok: true; data: T; requestId: string } | { ok: false; error: ApiError; requestId: string };
@@ -382,5 +383,15 @@ export interface ApiContract {
   api_saveMyProfile: [In<typeof S.saveMyProfileInput>, EmployeeDto];
   api_audit: [In<typeof S.auditInput>, AuditDto[]];
   api_exportData: [Empty, ExportResult];
+  api_uploadAttendance: [In<typeof A.uploadAttendanceInput>, A.AttendanceUploadResult];
+  api_listUploads: [Empty, A.AttendanceUploadDto[]];
+  api_dtr: [In<typeof A.dtrQuery>, A.DtrDto];
+  api_dtrFormHtml: [In<typeof A.dtrQuery>, { html: string; fileName: string }];
+  api_dtrFormPdf: [In<typeof A.dtrQuery>, { base64: string; fileName: string }];
+  api_addTravelMark: [In<typeof A.saveTravelMarkInput>, A.TravelMarkDto];
+  api_removeTravelMark: [In<typeof A.removeTravelMarkInput>, { ok: true }];
+  api_correctDay: [In<typeof A.correctDayInput>, { ok: true }];
+  api_attendanceSummary: [In<typeof A.monthInput>, A.AttendanceSummaryRow[]];
+  api_sendDtrTardiness: [In<typeof A.sendTardinessInput>, A.SendTardinessResult];
 }
 export type ApiName = keyof ApiContract;

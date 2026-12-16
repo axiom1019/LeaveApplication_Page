@@ -8,6 +8,8 @@ export const TABLES = {
     columns: [
       'employee_id', 'email', 'last_name', 'first_name', 'middle_name', 'division_id', 'position', 'salary',
       'employment_type', 'roles', 'signature_file_id', 'is_active', 'created_at', 'updated_at', 'version', 'solo_parent', 'work_schedule',
+      // AC-No. on the biometric device (set on the first upload).
+      'biometric_id',
     ],
   },
   Divisions: { id: 'division_id', columns: ['division_id', 'code', 'name', 'chief_employee_id', 'no_chief', 'is_active'] },
@@ -46,6 +48,28 @@ export const TABLES = {
   Tardiness: {
     id: 'entry_id',
     columns: ['entry_id', 'employee_id', 'month', 'minutes', 'remarks', 'created_by', 'created_at', 'deleted_at'],
+  },
+  /** Each biometric report HR uploaded. */
+  BiometricUploads: {
+    id: 'upload_id',
+    columns: ['upload_id', 'file_name', 'date_from', 'date_to', 'people', 'days', 'uploaded_by', 'uploaded_at'],
+  },
+  /**
+   * One row per person per day: times in and out ('HH:MM', '' = no punch). day_id is "<employee_id>|<date>".
+   * corrected_by is set when HR typed the times by hand (e.g. from the logbook); uploads then leave the day
+   * alone. corrected_fields lists the times HR changed (printed in bold on the DTR).
+   */
+  AttendanceDays: {
+    id: 'day_id',
+    columns: [
+      'day_id', 'employee_id', 'date', 'am_in', 'am_out', 'pm_in', 'pm_out', 'upload_id',
+      'corrected_by', 'correction_reason', 'corrected_at', 'corrected_fields', 'updated_at',
+    ],
+  },
+  /** Travel Orders and Locator Slips staff type in for days out of the office (kind TRAVEL_ORDER or LOCATOR_SLIP). */
+  TravelMarks: {
+    id: 'mark_id',
+    columns: ['mark_id', 'employee_id', 'kind', 'number', 'date_from', 'date_to', 'part', 'purpose', 'created_by', 'created_at', 'deleted_at'],
   },
   Settings: { id: 'key', columns: ['key', 'value', 'updated_by', 'updated_at'] },
   AuditLog: { id: 'log_id', columns: ['log_id', 'at', 'actor_id', 'actor_email', 'action', 'entity_id', 'detail_json'] },

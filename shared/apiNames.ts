@@ -54,6 +54,16 @@ export const API_NAMES = [
   'api_saveMyProfile',
   'api_audit',
   'api_exportData',
+  'api_uploadAttendance',
+  'api_listUploads',
+  'api_dtr',
+  'api_dtrFormHtml',
+  'api_dtrFormPdf',
+  'api_addTravelMark',
+  'api_removeTravelMark',
+  'api_correctDay',
+  'api_attendanceSummary',
+  'api_sendDtrTardiness',
 ] as const satisfies readonly ApiName[];
 
 type Missing = Exclude<ApiName, (typeof API_NAMES)[number]>;

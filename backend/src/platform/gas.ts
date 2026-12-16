@@ -113,6 +113,24 @@ export class SheetTable {
     else this.nextRow = target + 1;
   }
 
+  /** Appends rows in one setValues call. */
+  appendMany(rows: Record<string, string>[]): void {
+    if (rows.length === 0) return;
+    const header = this.withColumnsFor(rows[0] as Record<string, string>, this.headerOnly());
+    const target = this.rows ? this.rows.length + 2 : (this.nextRow ??= Math.max(this.sheet.getLastRow(), 1) + 1);
+    this.maxRows ??= this.sheet.getMaxRows();
+    const end = target + rows.length - 1;
+    if (end > this.maxRows) {
+      const add = Math.max(GROW_ROWS, end - this.maxRows);
+      this.sheet.insertRowsAfter(this.maxRows, add);
+      this.sheet.getRange(this.maxRows + 1, 1, add, header.length).setNumberFormat('@');
+      this.maxRows += add;
+    }
+    this.sheet.getRange(target, 1, rows.length, header.length).setNumberFormat('@').setValues(rows.map((r) => this.toArray(header, r)));
+    if (this.rows) for (const r of rows) this.rows.push(header.map((h) => r[h] ?? ''));
+    else this.nextRow = target + rows.length;
+  }
+
   /**
    * Finds the first row whose `column` equals `value` exactly. When the table has not been read
    * yet, reads only that one column and then the matching row, instead of the whole sheet.
@@ -178,7 +196,8 @@ export class SheetTable {
  * month of the calendar on staging); one batch is a single round trip. The append-only logs are
  * left out: they grow without bound and are written, not read, on normal requests.
  */
-export const BATCH_TABLES: readonly TableName[] = TABLE_NAMES.filter((n) => n !== 'AuditLog');
+// AttendanceDays is left out too: it grows by a row per person per day, and only the DTR pages read it.
+export const BATCH_TABLES: readonly TableName[] = TABLE_NAMES.filter((n) => n !== 'AuditLog' && n !== 'AttendanceDays');
 
 /** One Sheets API request for several whole sheets, as display text (cells are stored as text). */
 export function batchRead(spreadsheetId: string, names: readonly TableName[]): Map<TableName, string[][]> {
@@ -247,6 +266,10 @@ class SheetsDb implements Db {
   append<T extends TableName>(name: T, row: RowOf<T>): void {
     this.wrote = true;
     this.table(name).append(row);
+  }
+  appendMany<T extends TableName>(name: T, rows: RowOf<T>[]): void {
+    this.wrote = true;
+    this.table(name).appendMany(rows);
   }
   replace<T extends TableName>(name: T, id: string, row: RowOf<T>): boolean {
     this.wrote = true;
