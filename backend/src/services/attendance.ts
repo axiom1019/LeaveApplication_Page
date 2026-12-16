@@ -389,6 +389,10 @@ export function addTravelMark(deps: Deps, c: Caller, input: MarkInput): TravelMa
   return deps.lock.run(() => {
     const db = deps.db.get();
     const person = personFor(db, c, input.employeeId);
+    const twin = db
+      .readAll('TravelMarks')
+      .find((r) => !r.deleted_at && r.employee_id === person.employeeId && r.kind === input.kind && r.number.trim().toLowerCase() === input.number.trim().toLowerCase() && r.date_from === input.dateFrom && r.date_to === input.dateTo && r.part === input.part);
+    if (twin) throw new AppError('CONFLICT', `${input.kind === 'TRAVEL_ORDER' ? 'Travel Order' : 'Locator Slip'} ${input.number} is already on these dates.`);
     const markId = deps.uuid();
     const row: RowOf<'TravelMarks'> = {
       mark_id: markId,

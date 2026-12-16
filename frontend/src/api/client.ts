@@ -89,7 +89,38 @@ export const setUnauthenticatedHandler = (fn: () => void) => {
   onUnauthenticated = fn;
 };
 
-export async function api<K extends ApiName>(name: K, input?: ApiContract[K][0]): Promise<ApiContract[K][1]> {
+/**
+ * Calls still waiting for the server, by name and input. A second identical call (a double click,
+ * or clicking again because the page is slow) gets the first call's answer instead of being sent
+ * again, so nothing is saved twice.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+const busyListeners = new Set<(n: number) => void>();
+export const onBusyChange = (fn: (n: number) => void) => {
+  busyListeners.add(fn);
+  return () => void busyListeners.delete(fn);
+};
+/** Calls that change something; while one runs, the page shows "Saving…". */
+const SAVES = /^api_(save|delete|add|remove|file|sign|record|withdraw|cancel|import|correct|send|upload(Signature|Attendance))/;
+const tell = () => {
+  const n = [...inFlight.keys()].filter((k) => SAVES.test(k.slice(0, k.indexOf(':')))).length;
+  busyListeners.forEach((fn) => fn(n));
+};
+
+export function api<K extends ApiName>(name: K, input?: ApiContract[K][0]): Promise<ApiContract[K][1]> {
+  const id = `${name}:${JSON.stringify(input ?? {})}`;
+  const running = inFlight.get(id);
+  if (running) return running as Promise<ApiContract[K][1]>;
+  const p = send(name, input).finally(() => {
+    inFlight.delete(id);
+    tell();
+  });
+  inFlight.set(id, p);
+  tell();
+  return p;
+}
+
+async function send<K extends ApiName>(name: K, input?: ApiContract[K][0]): Promise<ApiContract[K][1]> {
   const t = await transport();
   const token = getToken();
   const res = await t(name, { ...(input ?? {}), ...(token ? { token } : {}), ...(isSignedOut() ? { signedOut: true } : {}) });

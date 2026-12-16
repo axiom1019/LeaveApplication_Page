@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { BootstrapDto, SessionState } from '@shared/api';
-import { api, errorText, setSignedOut, setToken, setUnauthenticatedHandler } from './api/client';
+import { api, errorText, onBusyChange, setSignedOut, setToken, setUnauthenticatedHandler } from './api/client';
 import { Menu, X } from 'lucide-react';
 import barChart from 'react-useanimations/lib/barChart';
 import calendar from 'react-useanimations/lib/calendar';
@@ -42,6 +42,8 @@ export function App() {
   const [error, setError] = useState('');
   const [page, setPage] = useState<Page>('mine');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [saving, setSaving] = useState(0);
+  useEffect(() => onBusyChange(setSaving), []);
   /** Someone's DTR opened from the attendance summary (key forces a fresh page). */
   const [dtrStart, setDtrStart] = useState<{ who: string; month: string; key: number } | null>(null);
 
@@ -206,6 +208,11 @@ export function App() {
                 </div>
               </div>
             </header>
+            {saving > 0 && (
+              <div className="saving-pill" role="status">
+                Saving… please wait
+              </div>
+            )}
             <main>
               <div className="main-inner">
                 {current === 'mine' && <MyLeavePage />}
