@@ -200,6 +200,9 @@ export function LeaveCalendarPage() {
             )}
           </div>
 
+          <p className="phone-only muted small" style={{ marginBottom: 8 }}>
+            Swipe the table sideways to see every day.
+          </p>
           <div className="card table-wrap cal-wrap">
             <table className="cal">
               <thead>
