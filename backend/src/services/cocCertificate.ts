@@ -1,7 +1,7 @@
 /*
  * Certificate of COC Earned, Annex A of CSC-DBM Joint Circular No. 2, s. 2004, as one HTML document
- * (A4): the front (name, hours, Head of Office, date issued, valid until) and the back (the CTO taken
- * from it, approved by the Head of Office and claimed before the HRMO). Laid out like the circular's
+ * (A4): the front (name, hours, Regional Director, date issued, valid until) and the back (the CTO taken
+ * from it, approved by the Regional Director and claimed before the HRMO). Laid out like the circular's
  * sample; there is no editable copy of it. Pure function: no database.
  */
 import type { CocCertificateDto } from '@shared/api';
@@ -102,7 +102,7 @@ export function renderCocCertificate(view: CertificateView): string {
       <span class="ln" style="width:1.6in">${hours(cert.hours)}</span> of Compensatory Overtime Credits.<br>
       <span class="cap" style="margin-left:0.25in">(number of hrs.)</span>
     </div>
-    <div class="sign"><div class="name">${esc(view.headOfOffice.toUpperCase())}</div><div>Head of Office</div></div>
+    <div class="sign"><div class="name">${esc(view.headOfOffice.toUpperCase())}</div><div>Regional Director</div></div>
     <table class="dates">
       <tr><td style="width:1.1in">Date Issued:</td><td><span class="ln" style="width:1.9in">${cert.issued ? esc(formatLongDate(cert.dateIssued)) : '&nbsp;'}</span></td></tr>
       <tr><td>Valid Until:</td><td><span class="ln" style="width:1.9in">${esc(formatLongDate(cert.validUntil))}</span></td></tr>
@@ -121,7 +121,7 @@ export function renderCocCertificate(view: CertificateView): string {
       <tbody>${ledgerRows(view)}<tr><td class="rows" colspan="5"></td></tr></tbody>
     </table>
     <table class="foot"><tr>
-      <td>Approved by:<div class="name">${esc(view.headOfOffice.toUpperCase())}</div><div class="role">Head of Office</div><div class="date"></div><div class="role">Date</div></td>
+      <td>Approved by:<div class="name">${esc(view.headOfOffice.toUpperCase())}</div><div class="role">Regional Director</div><div class="date"></div><div class="role">Date</div></td>
       <td>Claimed:<div class="name">${esc(view.hrmo.toUpperCase())}</div><div class="role">HRMO</div><div class="date"></div><div class="role">Date</div></td>
     </tr></table>
   </div>

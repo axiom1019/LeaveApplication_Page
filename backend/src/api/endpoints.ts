@@ -5,11 +5,13 @@
  */
 import type { ApiContract, ApiName, ApiResult, Me } from '@shared/api';
 import { PRIVACY_NOTICE } from '@shared/privacy';
+import * as A from '@shared/attendance';
 import * as S from '@shared/schemas';
 import { z } from 'zod';
 import type { Deps } from '../platform/types';
 import * as admin from '../services/admin';
 import * as apps from '../services/applications';
+import * as att from '../services/attendance';
 import { listAudit } from '../services/audit';
 import * as credits from '../services/credits';
 import { currentCaller, findActiveEmployeeByEmail, requestCode, requireCaller, requireRole, signOut, verifyCode, type Caller } from '../services/auth';
@@ -196,4 +198,25 @@ export const endpoints: Endpoints = {
     return listAudit(deps, v.entityId, v.limit);
   }),
   api_exportData: authed('api_exportData', (deps, c) => exportData(deps, c)),
+  // Attendance and the DTR (CS Form 48)
+  api_uploadAttendance: authed('api_uploadAttendance', (deps, c, input) => att.uploadAttendance(deps, c, parse(A.uploadAttendanceInput, input))),
+  api_listUploads: authed('api_listUploads', (deps, c) => att.listUploads(deps, c)),
+  api_dtr: authed('api_dtr', (deps, c, input) => {
+    const v = parse(A.dtrQuery, input);
+    return att.monthDtr(deps, c, v.employeeId, v.month);
+  }),
+  api_dtrFormHtml: authed('api_dtrFormHtml', (deps, c, input) => {
+    const v = parse(A.dtrQuery, input);
+    return att.dtrFormHtml(deps, c, v.employeeId, v.month);
+  }),
+  api_dtrFormPdf: authed('api_dtrFormPdf', (deps, c, input) => {
+    const v = parse(A.dtrQuery, input);
+    const form = att.dtrFormHtml(deps, c, v.employeeId, v.month);
+    return { base64: deps.pdf.fromHtml(form.html, form.fileName), fileName: form.fileName };
+  }),
+  api_addTravelMark: authed('api_addTravelMark', (deps, c, input) => att.addTravelMark(deps, c, parse(A.saveTravelMarkInput, input))),
+  api_removeTravelMark: authed('api_removeTravelMark', (deps, c, input) => att.removeTravelMark(deps, c, parse(A.removeTravelMarkInput, input).markId)),
+  api_correctDay: authed('api_correctDay', (deps, c, input) => att.correctDay(deps, c, parse(A.correctDayInput, input))),
+  api_attendanceSummary: authed('api_attendanceSummary', (deps, c, input) => att.attendanceSummary(deps, c, parse(A.monthInput, input).month)),
+  api_sendDtrTardiness: authed('api_sendDtrTardiness', (deps, c, input) => att.sendDtrTardiness(deps, c, parse(A.sendTardinessInput, input).month)),
 };

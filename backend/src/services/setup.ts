@@ -54,6 +54,7 @@ export function initializeDatabase(deps: Deps): { url: string; created: boolean 
           employmentType: 'REGULAR',
           soloParent: false,
           workSchedule: 'STANDARD',
+          biometricId: '',
           roles: ['ADMIN', 'HR'],
           signatureFileId: '',
           isActive: true,

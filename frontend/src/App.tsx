@@ -14,6 +14,9 @@ import logOut from 'react-useanimations/lib/logOut';
 import settings from 'react-useanimations/lib/settings';
 import user from 'react-useanimations/lib/user';
 import users from 'react-useanimations/lib/users';
+import fileText from 'react-useanimations/lib/fileText';
+import uploadCloud from 'react-useanimations/lib/uploadCloud';
+import activity from 'react-useanimations/lib/activity';
 import { APP_FULL_NAME, APP_NAME, ROLE_LABELS } from '@shared/constants';
 import seal from './assets/seal.png';
 import { AnimatedIcon, type AnimatedIconData } from './components/AnimatedIcon';
@@ -21,6 +24,7 @@ import { Centered, Loading } from './components/ui';
 import { LoginPage } from './pages/LoginPage';
 import { CreditsPage } from './pages/CreditsPage';
 import { AllApplicationsPage, InboxPage, MyLeavePage } from './pages/lists';
+import { AttendanceSummaryPage, BiometricUploadPage, DtrPage } from './pages/AttendancePages';
 import { ImportPage } from './pages/ImportPage';
 import { LeaveCalendarPage } from './pages/LeaveCalendarPage';
 import { PeoplePage } from './pages/PeoplePage';
@@ -30,7 +34,7 @@ import { SetupPage } from './pages/SetupPage';
 import { SignaturePage } from './pages/SignaturePage';
 import { Session, type SessionCtx } from './session';
 
-type Page = 'mine' | 'inbox' | 'all' | 'calendar' | 'credits' | 'schedules' | 'import' | 'people' | 'setup' | 'signature' | 'profile';
+type Page = 'mine' | 'dtr' | 'inbox' | 'all' | 'calendar' | 'credits' | 'schedules' | 'biometrics' | 'attendance' | 'import' | 'people' | 'setup' | 'signature' | 'profile';
 
 export function App() {
   const [state, setState] = useState<SessionState | null>(null);
@@ -38,6 +42,8 @@ export function App() {
   const [error, setError] = useState('');
   const [page, setPage] = useState<Page>('mine');
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Someone's DTR opened from the attendance summary (key forces a fresh page). */
+  const [dtrStart, setDtrStart] = useState<{ who: string; month: string; key: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -89,11 +95,14 @@ export function App() {
   const hr = has('HR', 'ADMIN');
   const sections: [Page, string, boolean, number?][] = [
     ['mine', 'My leave', true],
+    ['dtr', 'My DTR', true],
     ['inbox', 'For my action', me.isSignatory || me.inboxCount > 0, me.inboxCount],
     ['all', 'All applications', hr],
     ['calendar', 'Leave calendar', hr || has('REGIONAL_DIRECTOR')],
     ['credits', 'Leave credits', hr || has('SUPERVISING_AO')],
     ['schedules', 'Work schedules', hr],
+    ['biometrics', 'Upload biometrics', hr],
+    ['attendance', 'Attendance summary', hr],
     ['people', 'People', hr],
     ['import', 'Import staff', hr],
     ['setup', 'Setup', hr || has('REGIONAL_DIRECTOR')],
@@ -104,6 +113,7 @@ export function App() {
   const current = visible.some((n) => n[0] === page) ? page : 'mine';
 
   const go = (k: Page) => {
+    if (k === 'dtr') setDtrStart(null);
     setPage(k);
     setMenuOpen(false);
   };
@@ -199,6 +209,16 @@ export function App() {
             <main>
               <div className="main-inner">
                 {current === 'mine' && <MyLeavePage />}
+                {current === 'dtr' && <DtrPage key={dtrStart?.key ?? 0} start={dtrStart ?? undefined} />}
+                {current === 'biometrics' && <BiometricUploadPage />}
+                {current === 'attendance' && (
+                  <AttendanceSummaryPage
+                    onOpen={(who, month) => {
+                      setDtrStart({ who, month, key: Date.now() });
+                      setPage('dtr');
+                    }}
+                  />
+                )}
                 {current === 'inbox' && <InboxPage />}
                 {current === 'all' && <AllApplicationsPage />}
                 {current === 'calendar' && <LeaveCalendarPage />}
@@ -220,6 +240,9 @@ export function App() {
 
 const NAV_ICONS: Record<Page, AnimatedIconData> = {
   mine: calendar,
+  dtr: fileText,
+  biometrics: uploadCloud,
+  attendance: activity,
   inbox: inbox,
   all: list,
   calendar: grid,

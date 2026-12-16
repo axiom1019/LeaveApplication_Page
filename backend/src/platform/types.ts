@@ -9,6 +9,8 @@ import type { ColumnOf, RowOf, TableName } from '../repository/schema';
 export interface Db {
   readAll<T extends TableName>(table: T): RowOf<T>[];
   append<T extends TableName>(table: T, row: RowOf<T>): void;
+  /** Appends many rows in one write (the biometric upload saves hundreds of days at once). */
+  appendMany<T extends TableName>(table: T, rows: RowOf<T>[]): void;
   /** Replaces the row whose id column equals `id`. Returns false if there is no such row. */
   replace<T extends TableName>(table: T, id: string, row: RowOf<T>): boolean;
   findOne<T extends TableName>(table: T, column: ColumnOf<T>, value: string): RowOf<T> | undefined;

@@ -71,6 +71,7 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
       employmentType: input.employmentType,
       soloParent: input.employmentType === 'COS' ? false : !!input.soloParent,
       workSchedule: input.workSchedule ?? prev?.workSchedule ?? 'STANDARD',
+      biometricId: prev?.biometricId ?? '',
       roles,
       signatureFileId: prev?.signatureFileId ?? '',
       isActive: input.isActive,

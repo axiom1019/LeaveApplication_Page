@@ -22,6 +22,19 @@ Proposal: Online Application for Leave, Project Proposal (Claude Doc shared with
 
 Every action is written to an append-only audit log.
 
+### Attendance and the DTR (CS Form 48)
+
+The same rules as the full-stack HRIS (`shared/dtrRules.ts`, `backend/src/services/attendance.ts`):
+
+- **Upload biometrics (HR).** Choose the attendance report exported from the ZKTeco device (.xls, or a CSV of it). The browser reads it; each AC-No. is matched to a person by their Biometric ID, and the first time the app suggests the person by name for HR to confirm. Uploading the same days again updates them; times the new file leaves blank are kept.
+- **My DTR (everyone).** The month's times with late and undertime worked out: work starts at 7:00, ends at 4:00 (6:00 on a compressed week), lunch 12:00 to 1:00, no grace period. Approved leave, holidays and days off come from the rest of the app. **Print CS Form 48** gives two copies on one A4 page, with the Regional Director as In Charge.
+- **Travel Orders and Locator Slips (pass slips).** Staff type the number and the days (or the morning or afternoon of one day). No approval in the app.
+- **Fix (HR).** A missed punch (for example written from the logbook) is typed in with the reason. Those times print in **bold**, and later uploads leave the day alone.
+- **Attendance summary (HR).** Everyone's month, and a button that sends the month's late and undertime to leave credits (deducted from VL; COS staff are skipped). Sending again replaces what was sent.
+- A day the DTR shows as late earns no COC or overtime.
+
+New sheets: `BiometricUploads`, `AttendanceDays` (one row per person per day), `TravelMarks`; new column `Employees.biometric_id`. They are created on first use; no setup step is needed.
+
 ### E-signature
 - Each signatory saves a specimen signature once (draw it or upload a scan) under **My signature**. It is kept in a private Drive folder only the app account can read.
 - E-sign places the signature image, name, date and time and the application number on their section. If any section is e-signed, the printout adds an **Electronic Signature Record** page for HR to attach to the paper form.

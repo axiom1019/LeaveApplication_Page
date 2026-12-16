@@ -13,6 +13,9 @@ export class MemoryDb implements Db {
     rows.push({ ...row });
     this.tables.set(t, rows);
   }
+  appendMany<T extends TableName>(t: T, rows: RowOf<T>[]): void {
+    for (const row of rows) this.append(t, row);
+  }
   replace<T extends TableName>(t: T, id: string, row: RowOf<T>): boolean {
     const rows = this.tables.get(t) ?? [];
     const i = rows.findIndex((r) => r[TABLES[t].id] === id);
