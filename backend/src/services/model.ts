@@ -26,6 +26,9 @@ export interface Employee {
   roles: Role[];
   signatureFileId: string;
   isActive: boolean;
+  /** Set when HR removed the account (soft delete); '' otherwise. A removed account is also inactive. */
+  removedAt: string;
+  removedBy: string;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -53,6 +56,8 @@ export function toEmployee(r: RowOf<'Employees'>): Employee {
     roles: r.roles.split(',').map((s) => s.trim()).filter((s): s is Role => (ROLES as readonly string[]).includes(s)),
     signatureFileId: r.signature_file_id,
     isActive: bool(r.is_active),
+    removedAt: r.removed_at ?? '',
+    removedBy: r.removed_by ?? '',
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     version: int(r.version),
@@ -76,6 +81,8 @@ export function employeeRow(e: Employee): RowOf<'Employees'> {
     roles: e.roles.join(','),
     signature_file_id: e.signatureFileId,
     is_active: boolCell(e.isActive),
+    removed_at: e.removedAt,
+    removed_by: e.removedBy,
     created_at: e.createdAt,
     updated_at: e.updatedAt,
     version: String(e.version),
@@ -385,6 +392,7 @@ export function employeeDto(e: Employee, divisions: Map<string, Division>): Empl
     workSchedule: e.workSchedule,
     roles: e.roles,
     isActive: e.isActive,
+    removed: !!e.removedAt,
     hasSignature: !!e.signatureFileId,
     version: e.version,
   };

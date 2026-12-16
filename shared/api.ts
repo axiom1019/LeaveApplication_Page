@@ -24,6 +24,8 @@ export interface EmployeeDto {
   workSchedule: WorkSchedule;
   roles: Role[];
   isActive: boolean;
+  /** HR removed the account (soft delete): hidden from People unless "Show removed" is ticked. */
+  removed: boolean;
   hasSignature: boolean;
   version: number;
 }
@@ -352,6 +354,7 @@ export interface ApiContract {
   api_leaveCalendar: [In<typeof S.monthRef>, LeaveCalendarDto];
   api_listEmployees: [Empty, EmployeeDto[]];
   api_saveEmployee: [In<typeof S.saveEmployeeInput>, EmployeeDto];
+  api_removeEmployee: [In<typeof S.removeEmployeeInput>, EmployeeDto];
   api_listDivisions: [Empty, DivisionDto[]];
   api_saveDivision: [In<typeof S.saveDivisionInput>, DivisionDto];
   api_listHolidays: [Empty, { date: string; name: string }[]];

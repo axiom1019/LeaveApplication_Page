@@ -12,9 +12,14 @@ export function PeoplePage() {
   const divisions = useLoad(() => api('api_listDivisions'));
   const [edit, setEdit] = useState<EmployeeDto | 'new' | null>(null);
   const [toggling, setToggling] = useState<EmployeeDto | null>(null);
+  const [removing, setRemoving] = useState<EmployeeDto | null>(null);
   const me = useSession().me.employee;
   const [q, setQ] = useState('');
-  const shown = (people.data ?? []).filter((p) => !q || `${p.fullName} ${p.email} ${p.divisionName}`.toLowerCase().includes(q.toLowerCase()));
+  const [showRemoved, setShowRemoved] = useState(false);
+  const removedCount = (people.data ?? []).filter((p) => p.removed).length;
+  const shown = (people.data ?? [])
+    .filter((p) => showRemoved || !p.removed)
+    .filter((p) => !q || `${p.fullName} ${p.email} ${p.divisionName}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <div className="page-head">
@@ -29,6 +34,12 @@ export function PeoplePage() {
       </div>
       <div className="filters">
         <input type="text" placeholder="Search name, email or division" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+        {removedCount > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />
+            Show removed ({removedCount})
+          </label>
+        )}
       </div>
       <div className="card table-wrap">
         {people.data ? (
@@ -48,7 +59,7 @@ export function PeoplePage() {
                 <tr key={p.employeeId} style={p.isActive ? undefined : { opacity: 0.55 }}>
                   <td>
                     <b>{p.fullName}</b>
-                    {!p.isActive && <div className="small muted">Inactive</div>}
+                    {p.removed ? <div className="small muted">Removed</div> : !p.isActive && <div className="small muted">Inactive</div>}
                   </td>
                   <td className="small">{p.email}</td>
                   <td className="small">
@@ -59,13 +70,26 @@ export function PeoplePage() {
                   <td className="small">{p.roles.map((r) => ROLE_LABELS[r]).join(', ') || '—'}</td>
                   <td>
                     <div className="actions" style={{ flexWrap: 'nowrap' }}>
-                      <button className="btn" onClick={() => setEdit(p)}>
-                        Edit
-                      </button>
-                      {p.employeeId !== me.employeeId && (
-                        <button className="btn" onClick={() => setToggling(p)} aria-label={`${p.isActive ? 'Deactivate' : 'Activate'} ${p.fullName}`}>
-                          {p.isActive ? 'Deactivate' : 'Activate'}
+                      {p.removed ? (
+                        <button className="btn" onClick={() => setRemoving(p)} aria-label={`Restore ${p.fullName}`}>
+                          Restore
                         </button>
+                      ) : (
+                        <>
+                          <button className="btn" onClick={() => setEdit(p)}>
+                            Edit
+                          </button>
+                          {p.employeeId !== me.employeeId && (
+                            <button className="btn" onClick={() => setToggling(p)} aria-label={`${p.isActive ? 'Deactivate' : 'Activate'} ${p.fullName}`}>
+                              {p.isActive ? 'Deactivate' : 'Activate'}
+                            </button>
+                          )}
+                          {p.employeeId !== me.employeeId && !p.roles.includes('ADMIN') && (
+                            <button className="btn" onClick={() => setRemoving(p)} aria-label={`Remove ${p.fullName}`}>
+                              Remove
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </td>
@@ -77,6 +101,16 @@ export function PeoplePage() {
           <Loading error={people.error} />
         )}
       </div>
+      {removing && (
+        <RemoveAccount
+          person={removing}
+          onClose={() => setRemoving(null)}
+          onSaved={() => {
+            setRemoving(null);
+            people.reload();
+          }}
+        />
+      )}
       {toggling && (
         <ToggleActive
           person={toggling}
@@ -160,6 +194,59 @@ function ToggleActive(props: { person: EmployeeDto; onClose: () => void; onSaved
         {activate
           ? 'They will be able to sign in and file leave again.'
           : 'They will be signed out and can no longer sign in or file leave. Their applications, leave credits and history are kept, and you can activate the account again at any time.'}
+      </p>
+      {err && (
+        <div className="form-err" role="alert" style={{ marginTop: 12 }}>
+          {err}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Confirms removing an account (soft delete) or restoring a removed one. */
+function RemoveAccount(props: { person: EmployeeDto; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const p = props.person;
+  const restore = p.removed;
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api('api_removeEmployee', { employeeId: p.employeeId, restore });
+      toast(restore ? `${p.fullName} is back and can sign in again.` : `${p.fullName} was removed.`);
+      props.onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={restore ? 'Restore account?' : 'Remove account?'}
+      narrow
+      onClose={props.onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button type="button" className={`btn ${restore ? 'primary' : 'danger'}`} disabled={busy} onClick={() => void go()}>
+            {busy ? 'Saving…' : restore ? 'Restore' : 'Remove'}
+          </button>
+        </>
+      }
+    >
+      <p>
+        <b>{p.fullName}</b> ({p.email})
+      </p>
+      <p style={{ marginTop: 12 }}>
+        {restore
+          ? 'The account comes back as active: they can sign in again and show up in lists.'
+          : 'Use this for a duplicate or someone who has left. They can no longer sign in, and they disappear from People, leave credits and every list. Nothing is deleted: their applications, credits, DTR and history are kept, and you can restore the account with "Show removed".'}
       </p>
       {err && (
         <div className="form-err" role="alert" style={{ marginTop: 12 }}>

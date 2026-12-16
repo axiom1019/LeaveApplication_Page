@@ -10,6 +10,8 @@ export const TABLES = {
       'employment_type', 'roles', 'signature_file_id', 'is_active', 'created_at', 'updated_at', 'version', 'solo_parent', 'work_schedule',
       // AC-No. on the biometric device (set on the first upload).
       'biometric_id',
+      // Soft delete: a removed account is hidden from People and cannot sign in; its history stays.
+      'removed_at', 'removed_by',
     ],
   },
   Divisions: { id: 'division_id', columns: ['division_id', 'code', 'name', 'chief_employee_id', 'no_chief', 'is_active'] },

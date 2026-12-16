@@ -121,6 +121,9 @@ export const saveEmployeeInput = z.object({
 export type SaveEmployeeInput = z.infer<typeof saveEmployeeInput>;
 
 /** What staff may change on their own record. Email, division, employment type and roles stay with HR. */
+/** Remove (soft delete) an account, or bring a removed one back with restore: true. */
+export const removeEmployeeInput = z.object({ employeeId: id, restore: z.boolean().optional() });
+export type RemoveEmployeeInput = z.infer<typeof removeEmployeeInput>;
 export const saveMyProfileInput = z.object({
   version: z.number().int().nonnegative(),
   lastName: text(80).min(1, 'Required'),

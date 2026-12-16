@@ -65,6 +65,7 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
       else if (seen.has(email)) problems.push('email appears twice in the file');
       seen.add(email);
       const prev = byEmail.get(email);
+      if (prev?.removedAt) problems.push('this email belongs to a removed account (restore it under People first)');
       if (!prev && !(r.lastName ?? '').trim()) problems.push('missing last name');
       if (!prev && !(r.firstName ?? '').trim()) problems.push('missing first name');
       const division = r.division?.trim() ? findDivision(divisions, r.division) : undefined;
@@ -117,6 +118,8 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
         roles: prev?.roles ?? [],
         signatureFileId: prev?.signatureFileId ?? '',
         isActive: prev?.isActive ?? true,
+        removedAt: '',
+        removedBy: '',
         createdAt: prev?.createdAt ?? today,
         updatedAt: today,
         version: (prev?.version ?? 0) + 1,

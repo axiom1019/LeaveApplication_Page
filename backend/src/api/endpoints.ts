@@ -149,11 +149,12 @@ export const endpoints: Endpoints = {
   api_listEmployees: authed('api_listEmployees', (deps, c) => {
     // Signatories and the RD need the employee list for OIC naming; full records stay with HR/admin.
     if (c.roles.has('REGIONAL_DIRECTOR') && !c.roles.has('HR') && !c.roles.has('ADMIN')) {
-      return admin.listEmployees(deps, { ...c, roles: new Set([...c.roles, 'HR']) }).filter((e) => e.isActive).map((e) => ({ ...e, email: '', salary: '' }));
+      return admin.listEmployees(deps, { ...c, roles: new Set([...c.roles, 'HR']) }).filter((e) => e.isActive && !e.removed).map((e) => ({ ...e, email: '', salary: '' }));
     }
     return admin.listEmployees(deps, c);
   }),
   api_saveEmployee: authed('api_saveEmployee', (deps, c, input) => admin.saveEmployee(deps, c, parse(S.saveEmployeeInput, input))),
+  api_removeEmployee: authed('api_removeEmployee', (deps, c, input) => admin.removeEmployee(deps, c, parse(S.removeEmployeeInput, input))),
   api_listDivisions: authed('api_listDivisions', (deps) => admin.listDivisions(deps)),
   api_saveDivision: authed('api_saveDivision', (deps, c, input) => admin.saveDivision(deps, c, parse(S.saveDivisionInput, input))),
   api_listHolidays: authed('api_listHolidays', (deps) => admin.listHolidays(deps)),
