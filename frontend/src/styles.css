@@ -368,3 +368,18 @@ table.cal .is-monday { border-left: 2px solid #cbd2dc; }
   table.cal .cal-name { min-width: 130px; max-width: 130px; padding: 6px 8px; }
   .cal-stats b { font-size: 1.25rem; }
 }
+
+/* Shown while a save is running, so people wait instead of clicking again. */
+.saving-pill {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}

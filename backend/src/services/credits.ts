@@ -11,6 +11,7 @@
  * Leave that is filed but not yet decided is shown "on hold" and already counts against what is
  * available, so nobody files the same days twice.
  */
+import { refuseDoubleSave } from './duplicates';
 import type { CocCertificateDto, CocCertificateUse, CocDto, CreditLine, CreditsDto } from '@shared/api';
 import { COC_RULES, cocExpiresOn, cocFromOvertime, cocLapsedOn, monthEnd, overtimeRate } from '@shared/cocRules';
 import { CREDIT_RULES } from '@shared/leaveTypes';
@@ -341,6 +342,11 @@ export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earn
         throw new AppError('VALIDATION', msg, { fields: { hours: msg } });
       }
     }
+    refuseDoubleSave(
+      db.readAll('CocEntries').filter((r) => r.employee_id === input.employeeId && r.earned_on === input.earnedOn && Number(r.hours) === hours && r.reference === input.reference),
+      deps.nowMs(),
+      deduct ? 'deduction' : 'COC entry',
+    );
     const entryId = deps.uuid();
     db.append('CocEntries', {
       entry_id: entryId,
@@ -462,6 +468,11 @@ export function saveTardiness(deps: Deps, c: Caller, input: { employeeId: string
     if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
     if (toEmployee(e).employmentType === 'COS') throw new AppError('VALIDATION', 'Late and undertime are deducted from VL, which COS staff do not have.');
     if (input.month > today(deps).slice(0, 7)) throw new AppError('VALIDATION', 'That month has not come yet.', { fields: { month: 'Choose this month or an earlier one' } });
+    refuseDoubleSave(
+      db.readAll('Tardiness').filter((r) => r.employee_id === input.employeeId && r.month === input.month && Number(r.minutes) === input.minutes),
+      deps.nowMs(),
+      'late and undertime entry',
+    );
     const entryId = deps.uuid();
     db.append('Tardiness', {
       entry_id: entryId,
