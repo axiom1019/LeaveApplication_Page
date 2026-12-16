@@ -159,7 +159,7 @@ table.grid th { font-size: 0.75rem; font-weight: 500; text-transform: uppercase;
 .field .hint { color: var(--ink-3); font-size: 0.75rem; margin-top: 6px; }
 .field .err, .form-err { color: var(--danger); font-size: 0.75rem; margin-top: 6px; }
 .form-err { background: var(--red-soft); border: 1px solid #fecdca; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.875rem; }
-input[type='text'], input[type='email'], input[type='date'], input[type='number'], select, textarea {
+input[type='text'], input[type='email'], input[type='date'], input[type='month'], input[type='number'], select, textarea {
   display: block; width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: var(--surface); font-size: 0.875rem;
 }
 input::placeholder, textarea::placeholder { color: var(--ink-3); }
@@ -256,6 +256,7 @@ dl.kv dd { margin: 0; }
 .subtabs button[aria-pressed='true'] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .filters > * { width: auto; min-width: 160px; }
+.filters > .field { margin-bottom: 0; }
 
 @media (max-width: 860px) {
   .detail-grid { grid-template-columns: 1fr; }
