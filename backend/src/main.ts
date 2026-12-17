@@ -15,7 +15,8 @@ export function doGet(): GoogleAppsScript.HTML.HtmlOutput {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     // DHSUD seal from the landing page, in place of the Apps Script icon.
     .setFaviconUrl('https://dhsudr10.axiomaip.com/assets/favicon-32.png')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+    // Opened inside dhsudr10.axiomaip.com (/hris, /schedule-handler), so the address stays short like /kiosk.
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 export function call(name: ApiName, input: unknown) {
