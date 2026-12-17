@@ -314,7 +314,10 @@ describe('signatories', () => {
     const now = ok(endpoints.api_getApplication(deps, { applicationId }));
     expect(now.waitingFor).toContain('Lim');
     expect(now.waitingFor).not.toContain('Mendoza');
-    expect(ok(endpoints.api_formHtml(deps, { applicationId })).html).toContain('For the Regional Director');
+    const html = ok(endpoints.api_formHtml(deps, { applicationId })).html;
+    expect(html).toContain('For the Regional Director,');
+    expect(html).toContain('(Officer-In-Charge)');
+    expect(html).toContain('Assistant Regional Director'); // the OIC's own position
     as(deps, PEOPLE.rd);
     expect(ok(endpoints.api_inbox(deps, {})).map((a) => a.applicationId)).not.toContain(applicationId);
     expect(err(endpoints.api_getApplication(deps, { applicationId })).code).toBe('NOT_FOUND');
