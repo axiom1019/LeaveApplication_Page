@@ -38,8 +38,8 @@ const CSS = `
   td.note { font-size: 7.5pt; letter-spacing: 0.3px; }
   tr.total td { font-weight: bold; }
   .cert { font-size: 8pt; text-align: justify; margin-top: 8px; line-height: 1.25; }
-  .sign { margin: 22px auto 0; width: 2.6in; text-align: center; border-top: 1px solid #000; font-size: 8pt; padding-top: 1px; }
-  .sign .who { font-weight: bold; font-size: 9pt; }
+  .sign { margin: 22px auto 0; width: 2.6in; text-align: center; font-size: 8pt; }
+  .sign .who { font-weight: bold; font-size: 9pt; border-bottom: 1px solid #000; min-height: 14px; }
   .verified { font-size: 8pt; margin-top: 10px; }
   .incharge { margin: 22px auto 0; width: 2.6in; text-align: center; font-size: 8pt; }
   .incharge .who { font-weight: bold; font-size: 9pt; border-bottom: 1px solid #000; min-height: 14px; }
@@ -79,7 +79,10 @@ function dayRow(n: number, day: DtrDayDto | undefined): string {
     day.status === 'HOLIDAY'
       ? `HOLIDAY${day.holidayName ? ` - ${day.holidayName.toUpperCase()}` : ''}`
       : day.status === 'DAY_OFF'
-        ? (WEEKDAY[day.weekday] ?? '')
+        ? // A weekday off is the compressed week's day off (Ace, 2026-12-17); weekends print their name.
+          day.weekday >= 1 && day.weekday <= 5
+          ? 'COMPRESSED'
+          : (WEEKDAY[day.weekday] ?? '')
         : day.status === 'LEAVE'
           ? day.leave
               .filter((l) => l.approved)
@@ -142,7 +145,7 @@ function copy(view: DtrView): string {
     </table>
     <div class="cert">I certify on my honor that the above is a true and correct report of the hours of work
       performed, record of which was made daily at the time of arrival and departure from office.</div>
-    <div class="sign"><div class="who">${esc(dtr.name.toUpperCase())}</div>(Signature)</div>
+    <div class="sign"><div class="who">${esc(dtr.name.toUpperCase())}</div></div>
     <div class="verified">VERIFIED as to the prescribed office hours:</div>
     <div class="incharge"><div class="who">${esc(view.inCharge.toUpperCase())}</div>In Charge</div>
   </div>`;
