@@ -8,7 +8,7 @@
  * Early columns are ignored: they come from the device's settings, not the office's real hours.
  */
 import { z } from 'zod';
-import type { WorkSchedule } from './constants';
+import type { EmploymentType, WorkSchedule } from './constants';
 import type { DtrDayStatus } from './dtrRules';
 import { isValidIsoDate } from './dates';
 
@@ -230,9 +230,35 @@ const monthText = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month')
 const personId = z.string().min(1).max(60);
 
 /** A month of someone's DTR. No employeeId: the caller's own (anyone else's needs HR). */
+/**
+ * Regular staff print a monthly DTR; everyone else (COS/JO) prints one per quincena: days 1-15 and
+ * 16 to the end of the month (Ace, 2026-12-17).
+ */
+export const DTR_HALVES = ['FIRST', 'SECOND'] as const;
+export type DtrHalf = (typeof DTR_HALVES)[number];
+
+/** "1-15" or "16-31" for the month. */
+export function halfLabel(month: string, half: DtrHalf): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return half === 'FIRST' ? '1-15' : `16-${last}`;
+}
+
+export function inHalf(date: string, half: DtrHalf): boolean {
+  const day = Number(date.slice(8, 10));
+  return half === 'FIRST' ? day <= 15 : day >= 16;
+}
+
+/** Monthly for regular staff, a quincena for everyone else. */
+export function printsByQuincena(employmentType: EmploymentType): boolean {
+  return employmentType !== 'REGULAR';
+}
+
 export const dtrQuery = z.object({
   employeeId: personId.optional(),
   month: monthText,
+  /** The quincena to print, for staff who are not regular (ignored for regular staff). */
+  half: z.enum(DTR_HALVES).optional(),
 });
 
 export interface DtrDayDto {
@@ -281,6 +307,8 @@ export interface DtrDto {
   divisionName: string;
   /** Short name (e.g. AFD), for tables on small screens. */
   divisionCode: string;
+  /** Regular staff print monthly; COS/JO print by quincena. */
+  employmentType: EmploymentType;
   month: string;
   days: DtrDayDto[];
   totals: {
