@@ -6,7 +6,7 @@
  * Locator Slips are written across the day (or half-day). Times HR changed by hand print in bold, so they
  * stand out from the device's (Ace, 2026-12-16). Pure function: no database.
  */
-import { TRAVEL_KIND_SHORT, type DtrDayDto, type DtrDto, type PunchField } from '@shared/attendance';
+import { halfLabel, inHalf, TRAVEL_KIND_SHORT, type DtrDayDto, type DtrDto, type DtrHalf, type PunchField } from '@shared/attendance';
 import { OFFICE_HOURS } from '@shared/dtrRules';
 import { esc } from './form6';
 
@@ -16,6 +16,11 @@ export interface DtrView {
   dtr: DtrDto;
   /** The Regional Director, who verifies the DTR. '' prints a blank line. */
   inCharge: string;
+  /**
+   * COS/JO staff print by quincena (Ace, 2026-12-17): only days 1-15 or 16 to the end are filled in,
+   * the other rows stay blank, and the total covers those days. Left out for the whole month.
+   */
+  half?: DtrHalf;
 }
 
 const CSS = `
@@ -123,18 +128,24 @@ function dayRow(n: number, day: DtrDayDto | undefined): string {
 function copy(view: DtrView): string {
   const { dtr } = view;
   const [year, mon] = dtr.month.split('-').map(Number) as [number, number];
-  const byDay = new Map(dtr.days.map((d) => [Number(d.date.slice(8)), d]));
+  const days = view.half ? dtr.days.filter((d) => inHalf(d.date, view.half!)) : dtr.days;
+  const byDay = new Map(days.map((d) => [Number(d.date.slice(8)), d]));
   const rows = Array.from({ length: 31 }, (_, i) => dayRow(i + 1, byDay.get(i + 1))).join('');
-  const total = dtr.totals.lateMinutes + dtr.totals.undertimeMinutes;
+  const total = view.half
+    ? days.reduce((n, d) => n + d.lateMinutes + d.undertimeMinutes, 0)
+    : dtr.totals.lateMinutes + dtr.totals.undertimeMinutes;
+  const period = view.half
+    ? `For the period <span class="ln">${esc(MONTH_NAMES[mon - 1] ?? '')} ${esc(halfLabel(dtr.month, view.half))}, ${year}</span>`
+    : `For the month of <span class="ln">${esc(MONTH_NAMES[mon - 1] ?? '')} ${year}</span>`;
   return `<div class="copy">
     <div class="formno">Civil Service Form No. 48</div>
     <div class="title">DAILY TIME RECORD</div>
     <div class="orn">-----o0o-----</div>
     <div class="name">${esc(dtr.name.toUpperCase())}</div>
     <div class="cap">(Name)</div>
-    <div class="line">For the month of <span class="ln">${esc(MONTH_NAMES[mon - 1] ?? '')} ${year}</span></div>
+    <div class="line">${period}</div>
     <div class="line">Official hours for arrival and departure</div>
-    <div class="line">&nbsp;&nbsp;Regular days <span class="ln" style="min-width:2.4in">${esc(officialHours(dtr.days))}</span></div>
+    <div class="line">&nbsp;&nbsp;Regular days <span class="ln" style="min-width:2.4in">${esc(officialHours(days))}</span></div>
     <div class="line">&nbsp;&nbsp;Saturdays <span class="ln" style="min-width:2.55in">&nbsp;</span></div>
     <table>
       <thead>

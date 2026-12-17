@@ -29,6 +29,9 @@ import {
   type TravelKind,
   type TravelMarkDto,
   type UploadAttendanceInput,
+  halfLabel,
+  printsByQuincena,
+  type DtrHalf,
 } from '@shared/attendance';
 import { dateRange, manilaDate, normalizeDates, weekday } from '@shared/dates';
 import { dtrDay, halfDayLeavePart } from '@shared/dtrRules';
@@ -413,6 +416,7 @@ function buildDtr(data: DtrData, person: Employee, month: string): DtrDto {
       missingPunchDays: sum((d) => (d.status === 'INCOMPLETE' ? 1 : 0)),
       leaveDays: sum((d) => (d.status === 'LEAVE' ? 1 : d.leave.some((l) => l.approved && l.part !== 'WHOLE_DAY') ? 0.5 : 0)),
     },
+    employmentType: person.employmentType,
     notLinked: person.biometricId === '',
     marks,
   };
@@ -434,14 +438,17 @@ export function monthDtr(deps: Deps, c: Caller, employeeId: string | undefined, 
 }
 
 /** The printable CS Form 48 for a month, verified by the Regional Director. */
-export function dtrFormHtml(deps: Deps, c: Caller, employeeId: string | undefined, month: string): { html: string; fileName: string } {
+/** CS Form 48: the whole month for regular staff, the chosen quincena (default 1-15) for everyone else. */
+export function dtrFormHtml(deps: Deps, c: Caller, employeeId: string | undefined, month: string, half?: DtrHalf): { html: string; fileName: string } {
   const db = deps.db.get();
   const person = personFor(db, c, employeeId);
   const data = loadDtrData(db, month);
   const dtr = buildDtr(data, person, month);
   const rd = [...data.people.values()].filter((e) => e.isActive && e.roles.includes('REGIONAL_DIRECTOR')).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
   const name = dtr.name.replace(/[^A-Za-z0-9 .-]/g, '').trim();
-  return { html: renderDtr({ dtr, inCharge: rd ? fullName(rd) : '' }), fileName: `DTR ${month} ${name}.pdf` };
+  const period = printsByQuincena(person.employmentType) ? (half ?? 'FIRST') : undefined;
+  const label = period ? ` ${halfLabel(month, period)}` : '';
+  return { html: renderDtr({ dtr, inCharge: rd ? fullName(rd) : '', half: period }), fileName: `DTR ${month}${label} ${name}.pdf` };
 }
 
 // ---------------------------------------------------------------- Travel Orders and Locator Slips

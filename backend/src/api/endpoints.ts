@@ -226,11 +226,11 @@ export const endpoints: Endpoints = {
   }),
   api_dtrFormHtml: authed('api_dtrFormHtml', (deps, c, input) => {
     const v = parse(A.dtrQuery, input);
-    return att.dtrFormHtml(deps, c, v.employeeId, v.month);
+    return att.dtrFormHtml(deps, c, v.employeeId, v.month, v.half);
   }),
   api_dtrFormPdf: authed('api_dtrFormPdf', (deps, c, input) => {
     const v = parse(A.dtrQuery, input);
-    const form = att.dtrFormHtml(deps, c, v.employeeId, v.month);
+    const form = att.dtrFormHtml(deps, c, v.employeeId, v.month, v.half);
     return { base64: deps.pdf.fromHtml(form.html, form.fileName), fileName: form.fileName };
   }),
   api_addTravelMark: authed('api_addTravelMark', (deps, c, input) => att.addTravelMark(deps, c, parse(A.saveTravelMarkInput, input))),

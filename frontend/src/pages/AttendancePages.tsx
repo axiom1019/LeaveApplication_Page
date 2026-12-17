@@ -23,6 +23,9 @@ import {
   type SendTardinessResult,
   type TravelMarkDto,
   NEW_PERSON,
+  halfLabel,
+  printsByQuincena,
+  type DtrHalf,
 } from '@shared/attendance';
 import { formatInclusiveDates, manilaDate } from '@shared/dates';
 import { DTR_STATUS_LABELS, hoursMinutes } from '@shared/dtrRules';
@@ -85,20 +88,23 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
   const [fixing, setFixing] = useState<DtrDayDto | null>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  // COS/JO print by quincena; start on the half today falls in.
+  const [half, setHalf] = useState<DtrHalf>(Number(boot.today.slice(8, 10)) > 15 ? 'SECOND' : 'FIRST');
   const people = usePeople(hr).filter((p) => p.value !== me.employee.employeeId);
   const employeeId = who === 'me' ? undefined : who;
   const dtr = useLoad(() => (validMonth(month) ? api('api_dtr', { month, employeeId }) : Promise.resolve(null)), [month, who]);
   const d = dtr.data;
+  const byQuincena = d ? printsByQuincena(d.employmentType) : false;
 
   const print = async (pdf: boolean) => {
     setBusy(pdf ? 'pdf' : 'print');
     setErr('');
     try {
       if (pdf) {
-        const f = await api('api_dtrFormPdf', { month, employeeId });
+        const f = await api('api_dtrFormPdf', { month, employeeId, half });
         downloadBase64(f.base64, f.fileName);
       } else {
-        printHtml((await api('api_dtrFormHtml', { month, employeeId })).html);
+        printHtml((await api('api_dtrFormHtml', { month, employeeId, half })).html);
       }
     } catch (e) {
       setErr(errorText(e));
@@ -131,6 +137,14 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
                   {p.label}
                 </option>
               ))}
+            </select>
+          </Field>
+        )}
+        {d && byQuincena && validMonth(month) && (
+          <Field label="Period (COS/JO print by quincena)">
+            <select value={half} onChange={(e) => setHalf(e.target.value as DtrHalf)}>
+              <option value="FIRST">{halfLabel(month, 'FIRST')}</option>
+              <option value="SECOND">{halfLabel(month, 'SECOND')}</option>
             </select>
           </Field>
         )}

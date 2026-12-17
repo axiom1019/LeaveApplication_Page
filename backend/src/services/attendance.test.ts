@@ -123,6 +123,29 @@ describe('attendance (GAS)', () => {
     expect(err(endpoints.api_correctDay(deps, { employeeId: deps.ids.staff, date: '2026-11-26', amIn: '', amOut: '', pmIn: '', pmOut: '', reason: 'x' })).code).toBe('FORBIDDEN');
   });
 
+  it('prints a monthly DTR for regular staff and a quincena (1-15 or 16-end) for COS/JO', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    ok(upload(deps, [...day('8', 'Y', '2026-11-03', '07:05', '12:01', '12:40', '16:00'), ...day('8', 'Y', '2026-11-20', '06:55', '12:02', '12:30', '16:10')], [{ acNo: '8', employeeId: deps.ids.cos }]));
+    as(deps, PEOPLE.cos);
+    const first = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', half: 'FIRST' }));
+    expect(first.html).toContain('For the period <span class="ln">November 1-15, 2026</span>');
+    expect(first.html).toContain('<td>7:05</td>');
+    expect(first.html).not.toContain('<td>6:55</td>');
+    expect(first.fileName).toContain('2026-11 1-15');
+    const second = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', half: 'SECOND' })).html;
+    expect(second).toContain('November 16-30, 2026');
+    expect(second).toContain('<td>6:55</td>');
+    expect(second).not.toContain('<td>7:05</td>');
+    // No period chosen: the first half.
+    expect(ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11' })).html).toContain('November 1-15, 2026');
+    expect(ok(endpoints.api_dtr(deps, { month: '2026-11' })).employmentType).toBe('COS');
+    // Regular staff always get the whole month.
+    as(deps, PEOPLE.staff);
+    const regular = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', half: 'SECOND' }));
+    expect(regular.html).toContain('For the month of <span class="ln">November 2026</span>');
+    expect(regular.fileName).not.toContain('16-30');
+  });
+
   it('lets staff add a Travel Order or Locator Slip that excuses the day', () => {
     const deps = seededDeps({ nowMs: NOW });
     as(deps, PEOPLE.staff);
