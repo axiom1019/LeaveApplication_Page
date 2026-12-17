@@ -9,13 +9,11 @@ import { PEOPLE, seededDeps } from '@backend/testing/fixtures';
 
 const params = new URLSearchParams(location.search);
 const who = params.get('as') ?? 'staff';
-const deps = seededDeps({ nowMs: Date.now() });
+const deps = seededDeps({ nowMs: Date.now(), yearlyHolidays: true });
 
-// A sample application waiting for the Division Chief, plus a holiday.
+// A sample application waiting for the Division Chief, plus a holiday announced for the year.
 deps.setActiveEmail(PEOPLE.owner);
-endpoints.api_saveHoliday(deps, { date: '2026-12-08', name: 'Feast of the Immaculate Conception' });
-endpoints.api_saveHoliday(deps, { date: '2026-12-25', name: 'Christmas Day' });
-endpoints.api_saveHoliday(deps, { date: '2026-12-30', name: 'Rizal Day' });
+endpoints.api_saveHoliday(deps, { date: '2027-02-06', name: 'Chinese New Year' });
 // Sample leave credits: a leave card balance for the regular staff member, COCs for the COS worker.
 endpoints.api_saveCredits(deps, { employeeId: deps.ids.staff, asOf: '2026-10-31', vlBalance: 12.5, slBalance: 9.75 });
 endpoints.api_saveCoc(deps, { employeeId: deps.ids.cos, earnedOn: '2026-10-17', hours: 8, reference: 'OT authority 2026-10-02' });

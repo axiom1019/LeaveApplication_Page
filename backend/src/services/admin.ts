@@ -1,6 +1,8 @@
 import type { DivisionDto, EmployeeDto, OicDto, SettingsDto, WeekScheduleRow } from '@shared/api';
 import type { Role, WorkSchedule } from '@shared/constants';
 import { scheduleOn } from '@shared/schedule';
+import { allHolidays, yearlyHolidays, type HolidayItem } from '@shared/holidays';
+import { manilaDate } from '@shared/dates';
 import type { RemoveEmployeeInput, SaveEmployeeInput, SaveMyProfileInput, SettingsInput } from '@shared/schemas';
 import type { Deps } from '../platform/types';
 import { audit } from './audit';
@@ -20,6 +22,7 @@ import {
   type Division,
   type Employee,
   loadScheduleChanges,
+  holidayRows,
 } from './model';
 
 const now = (deps: Deps) => new Date(deps.nowMs()).toISOString();
@@ -200,30 +203,46 @@ export function saveDivision(deps: Deps, c: Caller, input: { divisionId?: string
 
 // ---------------------------------------------------------------- holidays
 
-export function listHolidays(deps: Deps): { date: string; name: string }[] {
-  return deps.db
-    .get()
-    .readAll('Holidays')
-    .map((h) => ({ date: h.date, name: h.name }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+/** Every holiday (yearly ones included, and yearly ones HR turned off for a year), oldest first. */
+export function listHolidays(deps: Deps): HolidayItem[] {
+  return allHolidays(holidayRows(deps.db.get()), manilaDate(deps.nowMs()));
 }
 
+/** Adds a holiday, renames one, or turns a yearly holiday back on for that date. */
 export function saveHoliday(deps: Deps, c: Caller, date: string, name: string) {
   requireRole(c, 'HR', 'ADMIN');
   deps.lock.run(() => {
     const db = deps.db.get();
-    if (db.findOne('Holidays', 'date', date)) db.replace('Holidays', date, { date, name });
-    else db.append('Holidays', { date, name });
+    const row = { date, name, removed: '' };
+    if (db.findOne('Holidays', 'date', date)) db.replace('Holidays', date, row);
+    else db.append('Holidays', row);
     audit(deps, c.employee.employeeId, c.email, 'SAVE_HOLIDAY', date, { name });
   });
   return listHolidays(deps);
 }
 
+/**
+ * Removes a holiday. A yearly holiday cannot be deleted for good: it is turned off for that one year
+ * (e.g. moved by proclamation). Calling it again on a turned-off yearly holiday turns it back on.
+ */
 export function deleteHoliday(deps: Deps, c: Caller, date: string) {
   requireRole(c, 'HR', 'ADMIN');
   deps.lock.run(() => {
-    deps.db.get().deleteRows('Holidays', (r) => r.date === date);
-    audit(deps, c.employee.employeeId, c.email, 'DELETE_HOLIDAY', date, {});
+    const db = deps.db.get();
+    const yearly = yearlyHolidays(Number(date.slice(0, 4))).find((h) => h.date === date);
+    const row = db.findOne('Holidays', 'date', date);
+    if (!yearly) {
+      db.deleteRows('Holidays', (r) => r.date === date);
+      audit(deps, c.employee.employeeId, c.email, 'DELETE_HOLIDAY', date, {});
+    } else if (row && row.removed === '1') {
+      db.deleteRows('Holidays', (r) => r.date === date);
+      audit(deps, c.employee.employeeId, c.email, 'RESTORE_HOLIDAY', date, { name: yearly.name });
+    } else {
+      const off = { date, name: yearly.name, removed: '1' };
+      if (row) db.replace('Holidays', date, off);
+      else db.append('Holidays', off);
+      audit(deps, c.employee.employeeId, c.email, 'TURN_OFF_HOLIDAY', date, { name: yearly.name });
+    }
   });
   return listHolidays(deps);
 }

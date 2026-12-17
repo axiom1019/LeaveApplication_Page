@@ -163,13 +163,28 @@ function DivisionForm(props: { d: DivisionDto | null; people: EmployeeDto[]; onC
 
 function Holidays() {
   const list = useLoad(() => api('api_listHolidays'));
+  const [year, setYear] = useState(() => new Date().getFullYear());
   const [date, setDate] = useState('');
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
+  const shown = (list.data ?? []).filter((h) => h.date.startsWith(`${year}-`));
+  const years = [...new Set([...(list.data ?? []).map((h) => Number(h.date.slice(0, 4))), year])].sort();
+  // Remove a holiday; on a yearly holiday this turns it off (or back on) for that year only.
+  const toggle = async (d: string) => {
+    try {
+      list.setData(await api('api_deleteHoliday', { date: d }));
+      setErr('');
+    } catch (x) {
+      setErr(errorText(x));
+    }
+  };
   return (
     <div className="card card-pad">
       <p className="muted small" style={{ marginBottom: 12 }}>
-        Holidays are left out of the working-day count. Add regular and special non-working days, and local holidays in Cagayan de Oro, as proclaimed.
+        Holidays are left out of the working-day count. Holidays marked <span className="pill CANCELLED">Every year</span> come back on their own each year
+        (Holy Week and National Heroes Day are worked out for each year). Add by hand the ones announced each year (Chinese New Year, Eid&apos;l Fitr,
+        Eid&apos;l Adha), other special days, and local holidays in Cagayan de Oro, as proclaimed. If a proclamation moves a yearly holiday, turn it off
+        for that year and add the new date.
       </p>
       {err && <div className="form-err">{err}</div>}
       <form
@@ -178,6 +193,7 @@ function Holidays() {
           e.preventDefault();
           try {
             list.setData(await api('api_saveHoliday', { date, name }));
+            setYear(Number(date.slice(0, 4)));
             setDate('');
             setName('');
             setErr('');
@@ -191,24 +207,40 @@ function Holidays() {
         <button className="btn primary" type="submit">
           Add
         </button>
+        <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year" style={{ marginLeft: 'auto' }}>
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
       </form>
       {list.data ? (
         <table className="grid">
           <tbody>
-            {list.data.map((h) => (
-              <tr key={h.date}>
+            {shown.map((h) => (
+              <tr key={h.date} className={h.removed ? 'muted' : undefined}>
                 <td className="nowrap">{formatLongDate(h.date)}</td>
-                <td>{h.name}</td>
+                <td>
+                  {h.removed ? <s>{h.name}</s> : h.name} {h.yearly && !h.removed && <span className="pill CANCELLED">Every year</span>}
+                  {h.removed && <span className="badge-warn">Not a holiday in {year}</span>}
+                </td>
                 <td style={{ textAlign: 'right' }}>
-                  <button className="btn danger" onClick={async () => list.setData(await api('api_deleteHoliday', { date: h.date }))}>
-                    Remove
-                  </button>
+                  {h.removed ? (
+                    <button className="btn" onClick={() => toggle(h.date)}>
+                      Turn back on
+                    </button>
+                  ) : (
+                    <button className="btn danger" onClick={() => toggle(h.date)}>
+                      {h.yearly ? `Turn off for ${year}` : 'Remove'}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
-            {!list.data.length && (
+            {!shown.length && (
               <tr>
-                <td className="muted">No holidays yet.</td>
+                <td className="muted">No holidays in {year}.</td>
               </tr>
             )}
           </tbody>

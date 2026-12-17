@@ -3,6 +3,8 @@ import { endpoints } from '../api/endpoints';
 import { createMemoryDeps, type MemoryDeps } from '../platform/memory';
 import { initializeDatabase } from '../services/setup';
 import { toEmployee } from '../services/model';
+import { allHolidays } from '@shared/holidays';
+import { manilaDate } from '@shared/dates';
 
 export const PEOPLE = {
   owner: 'region10@dhsud.gov.ph',
@@ -20,8 +22,11 @@ function ok<T>(r: { ok: true; data: T } | { ok: false; error: { message: string 
   return r.data;
 }
 
-/** A database with one division and the three signatories, HR, a govmail employee and a COS employee. */
-export function seededDeps(opts: { nowMs?: number } = {}): MemoryDeps & { ids: Record<keyof typeof PEOPLE, string>; divisionId: string } {
+/**
+ * A database with one division and the three signatories, HR, a govmail employee and a COS employee.
+ * The yearly holidays are turned off unless `yearlyHolidays` is set, so tests can pick any weekday.
+ */
+export function seededDeps(opts: { nowMs?: number; yearlyHolidays?: boolean } = {}): MemoryDeps & { ids: Record<keyof typeof PEOPLE, string>; divisionId: string } {
   const deps = createMemoryDeps({ ownerEmail: PEOPLE.owner, activeEmail: PEOPLE.owner, nowMs: opts.nowMs });
   initializeDatabase(deps);
   const ord = ok(endpoints.api_listDivisions(deps, {})).find((d) => d.code === 'ORD')!;
@@ -39,5 +44,9 @@ export function seededDeps(opts: { nowMs?: number } = {}): MemoryDeps & { ids: R
     cos: add(PEOPLE.cos, 'Torres', 'Mika', 'Project Development Assistant (COS)', [], tsd.divisionId, 'COS'),
   };
   ok(endpoints.api_saveDivision(deps, { divisionId: tsd.divisionId, code: 'TSD', name: 'Technical Services Division', chiefEmployeeId: ids.chief, isActive: true }));
+  if (!opts.yearlyHolidays) {
+    const db = deps.db.get();
+    for (const h of allHolidays([], manilaDate(deps.nowMs()))) db.append('Holidays', { date: h.date, name: h.name, removed: '1' });
+  }
   return Object.assign(deps, { ids, divisionId: tsd.divisionId });
 }

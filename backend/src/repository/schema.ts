@@ -35,7 +35,8 @@ export const TABLES = {
     id: 'assignment_id',
     columns: ['assignment_id', 'employee_id', 'start_date', 'end_date', 'remarks', 'created_by', 'created_at', 'deleted_at'],
   },
-  Holidays: { id: 'date', columns: ['date', 'name'] },
+  /** removed = '1': a yearly holiday (shared/holidays.ts) that is not a holiday that year. */
+  Holidays: { id: 'date', columns: ['date', 'name', 'removed'] },
   LeaveCredits: { id: 'employee_id', columns: ['employee_id', 'as_of', 'vl_balance', 'sl_balance', 'updated_by', 'updated_at'] },
   CocEntries: {
     id: 'entry_id',

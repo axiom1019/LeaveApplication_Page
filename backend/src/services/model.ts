@@ -6,6 +6,7 @@ import type { LeaveTypeCode } from '@shared/leaveTypes';
 import { bool, boolCell, int } from '../repository/cells';
 import type { RowOf } from '../repository/schema';
 import type { ScheduleChange } from '@shared/schedule';
+import { holidayMap, type HolidayRow } from '@shared/holidays';
 import type { Db, Deps } from '../platform/types';
 
 export interface Employee {
@@ -417,4 +418,13 @@ export function loadScheduleChanges(db: Db, employeeId?: string): Map<string, Sc
   }
   for (const list of out.values()) list.sort((a, b) => a.from.localeCompare(b.from));
   return out;
+}
+
+/** Holidays in force (yearly list + HR's rows), date → name. `today` sets how many years ahead are filled. */
+export function loadHolidays(db: Db, today: string): Map<string, string> {
+  return holidayMap(holidayRows(db), today);
+}
+
+export function holidayRows(db: Db): HolidayRow[] {
+  return db.readAll('Holidays').map((h) => ({ date: h.date, name: h.name, removed: (h.removed ?? '') === '1' }));
 }
