@@ -296,7 +296,7 @@ describe('signatories', () => {
     as(deps, PEOPLE.oic);
     expect(ok(endpoints.api_session(deps, {})).me?.isOicToday).toBe(true);
     const signed = ok(signAs(deps, PEOPLE.oic, applicationId, 'APPROVED', { daysWithPay: '3' }));
-    expect(signed.steps[2]!.signature?.signerTitle).toBe('OIC, Regional Director');
+    expect(signed.steps[2]!.signature?.signerTitle).toBe('For the Regional Director');
   });
 
   it('gives leave filed in the OIC term to the OIC, even if named later and after the term ends', () => {
@@ -314,7 +314,7 @@ describe('signatories', () => {
     const now = ok(endpoints.api_getApplication(deps, { applicationId }));
     expect(now.waitingFor).toContain('Lim');
     expect(now.waitingFor).not.toContain('Mendoza');
-    expect(ok(endpoints.api_formHtml(deps, { applicationId })).html).toContain('OIC, Regional Director');
+    expect(ok(endpoints.api_formHtml(deps, { applicationId })).html).toContain('For the Regional Director');
     as(deps, PEOPLE.rd);
     expect(ok(endpoints.api_inbox(deps, {})).map((a) => a.applicationId)).not.toContain(applicationId);
     expect(err(endpoints.api_getApplication(deps, { applicationId })).code).toBe('NOT_FOUND');
