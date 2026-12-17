@@ -247,7 +247,7 @@ export interface Signature {
   section: Section;
   signatory: StepSignatory;
   signerId: string;
-  /** e.g. "Regional Director" or "OIC, Regional Director". */
+  /** e.g. "Regional Director" or "For the Regional Director" (the OIC). */
   signerTitle: string;
   method: SignMethod;
   decision: string;
@@ -265,7 +265,8 @@ export const toSignature = (r: RowOf<'Signatures'>): Signature => ({
   section: r.section as Section,
   signatory: r.signatory as StepSignatory,
   signerId: r.signer_id,
-  signerTitle: r.signer_title,
+  // OIC signatures saved before 2026-12-17 say "OIC, Regional Director"; show them the way they are signed now.
+  signerTitle: r.signer_title === 'OIC, Regional Director' ? OIC_RD_TITLE : r.signer_title,
   method: r.method as SignMethod,
   decision: r.decision,
   data: json<SignatureData>(r.data_json, {}),
@@ -299,6 +300,9 @@ export function activeSignatures(db: Db, applicationId: string): Map<number, Sig
   }
   return out;
 }
+
+/** What the OIC Regional Director signs as, under their name (Ace, 2026-12-17). */
+export const OIC_RD_TITLE = 'For the Regional Director';
 
 export interface Oic {
   assignmentId: string;

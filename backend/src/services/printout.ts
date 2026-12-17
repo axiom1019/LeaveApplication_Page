@@ -2,6 +2,7 @@ import { SECTIONS } from '@shared/constants';
 import type { Application, Signature } from './model';
 import { fullName } from './model';
 import { eligibleSigners, type Ctx } from './applications';
+import { OIC_RD_TITLE } from './model';
 import { CREDIT_RULES } from '@shared/leaveTypes';
 import { renderForm6, type SectionView } from './form6';
 import { toApplication } from './model';
@@ -19,20 +20,27 @@ export function form6Html(ctx: Ctx, app: Application, sigs: Map<number, Signatur
     let name = '';
     let title = '';
     let imageBase64: string | null = null;
+    let forRd = false;
     if (sig) {
       const signer = ctx.employees.get(sig.signerId);
       name = signer ? fullName(signer) : '';
       title = sig.signerTitle;
+      // The OIC signs "For the Regional Director," with their own position (Ace's form, 2026-12-17).
+      if (sig.signerTitle === OIC_RD_TITLE) {
+        forRd = true;
+        title = signer?.position ?? '';
+      }
       if (sig.method === 'ESIGN' && signer?.signatureFileId) imageBase64 = ctx.deps.files.readBase64(signer.signatureFileId);
     } else {
-      // Print the expected signatory's name when there is exactly one (the OIC while one is assigned for today).
+      // Print the expected signatory's name when there is exactly one (the OIC while one is assigned).
       const list = eligibleSigners(ctx, app, step);
       if (list.length === 1 && list[0]) {
         name = fullName(list[0].employee);
-        title = list[0].title;
+        forRd = list[0].oic === true;
+        title = forRd ? list[0].employee.position : list[0].title;
       }
     }
-    const view = { section: step.section, name, title, signature: sig, imageBase64 };
+    const view = { section: step.section, name, title, signature: sig, imageBase64, forRd };
     // The CAO's 7.B signature goes beside the Immediate Supervisor's, not over it.
     if (step.signatory === 'CAO') cao = view;
     else sections[step.section] = view;

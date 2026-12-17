@@ -19,6 +19,8 @@ export interface SectionView {
   signature: Signature | null;
   /** PNG base64 of the specimen signature, only for e-signatures. */
   imageBase64: string | null;
+  /** The OIC signs for the RD: "For the Regional Director," above the signature, own position, (Officer-In-Charge). */
+  forRd?: boolean;
 }
 
 export interface Form6View {
@@ -47,11 +49,14 @@ export function signatureBlock(v: SectionView | undefined, caption: string): str
   }
   const esignNote =
     sig?.method === 'ESIGN' ? `<div class="note">Electronically signed ${esc(manilaDateTime(Date.parse(sig.signedAt)))} · Ref. ${esc(sig.applicationId)}</div>` : '';
+  const forRd = v?.forRd === true;
+  const cap = forRd && caption.startsWith('(') ? '(Officer-In-Charge)' : caption;
   return `<div class="sigblock">
+    ${forRd ? '<div class="forrd">For the Regional Director,</div>' : ''}
     <div class="sigmark">${mark}</div>
     <div class="signame">${v?.name ? esc(v.name.toUpperCase()) : '&nbsp;'}</div>
     <div class="sigcap">${v?.title ? esc(v.title) : ''}</div>
-    <div class="sigcap">${esc(caption)}</div>
+    <div class="sigcap">${esc(cap)}</div>
     ${esignNote}
   </div>`;
 }
@@ -98,6 +103,7 @@ const CSS = `
   .two .signame { width: 95%; }
   .row3 td { border: none; padding: 0 2px; vertical-align: bottom; white-space: nowrap; }
   .row3 td.u { border-bottom: 1px solid #000; font-weight: bold; text-align: center; font-size: 9.5pt; white-space: normal; }
+  .forrd { text-align: left; font-size: 9.5pt; margin: 4px 0 0 30%; }
   .inl { display: inline-block; border-bottom: 1px solid #000; font-weight: bold; padding: 0 6px; min-width: 1.2in; text-align: center; }
 `;
 

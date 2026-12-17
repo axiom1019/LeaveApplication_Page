@@ -12,6 +12,7 @@ import { audit } from './audit';
 import type { Caller } from './auth';
 import { AppError } from './errors';
 import {
+  OIC_RD_TITLE,
   activeSignatures,
   applicationRow,
   fullName,
@@ -100,7 +101,7 @@ export function eligibleSigners(ctx: Ctx, app: Application, step: FlowStep): Eli
       for (const o of oicOn(ctx, date)) {
         const e = active(o.employeeId);
         if (e && e.employeeId !== app.applicantId && !out.some((x) => x.employee.employeeId === e.employeeId)) {
-          out.push({ employee: e, title: `OIC, ${ROLE_LABELS.REGIONAL_DIRECTOR}`, oic: true });
+          out.push({ employee: e, title: OIC_RD_TITLE, oic: true });
         }
       }
       if (out.length) break;

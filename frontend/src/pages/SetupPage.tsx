@@ -230,7 +230,7 @@ function OicTab() {
   return (
     <div className="card card-pad">
       <p className="muted small" style={{ marginBottom: 12 }}>
-        The person named here signs as OIC, Regional Director, only on the dates given. {canEdit ? '' : 'Only the Regional Director or the administrator can change this.'}
+        The person named here signs the Regional Director's part as "For the Regional Director", for leave filed on the dates given. {canEdit ? '' : 'Only the Regional Director or the administrator can change this.'}
       </p>
       {err && <div className="form-err">{err}</div>}
       {canEdit && (
