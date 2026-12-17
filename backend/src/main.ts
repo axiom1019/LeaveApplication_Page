@@ -13,6 +13,8 @@ export function doGet(): GoogleAppsScript.HTML.HtmlOutput {
   return HtmlService.createHtmlOutputFromFile('index')
     .setTitle(`${APP_NAME} | DHSUD Region 10`)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    // DHSUD seal from the landing page, in place of the Apps Script icon.
+    .setFaviconUrl('https://dhsudr10.axiomaip.com/assets/favicon-32.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
