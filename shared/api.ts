@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmploymentType, WorkSchedule, ErrorCode, LeaveCreditsMode, Role, Section, SignMethod, Signatory, StepSignatory } from './constants';
+import type { ApplicationStatus, EmploymentType, PersonSchedule, WorkSchedule, ErrorCode, LeaveCreditsMode, Role, Section, SignMethod, Signatory, StepSignatory } from './constants';
 import type { LeaveTypeCode } from './leaveTypes';
 import type { ScheduleChange } from './schedule';
 import type { z } from 'zod';
@@ -24,7 +24,7 @@ export interface EmployeeDto {
   salary: string;
   employmentType: EmploymentType;
   soloParent: boolean;
-  workSchedule: WorkSchedule;
+  workSchedule: PersonSchedule;
   roles: Role[];
   isActive: boolean;
   /** HR removed the account (soft delete): hidden from People unless "Show removed" is ticked. */
@@ -240,6 +240,15 @@ export interface CreditsDto {
   lines: CreditLine[];
 }
 
+/** A Central Office memo setting 8:00 AM to 5:00 PM for everyone on some dates. */
+export interface OfficeHoursDto {
+  entryId: string;
+  dateFrom: string;
+  dateTo: string;
+  memo: string;
+  createdAt: string;
+}
+
 /** One person's work schedule for a week (HR's weekly schedule page). */
 export interface WeekScheduleRow {
   employeeId: string;
@@ -247,8 +256,8 @@ export interface WeekScheduleRow {
   divisionName: string;
   /** Short name (e.g. AFD), for tables on small screens. */
   divisionCode: string;
-  usual: WorkSchedule;
-  schedule: WorkSchedule;
+  usual: PersonSchedule;
+  schedule: PersonSchedule;
   /** True when this week's schedule was set for this very week (not carried over). */
   setThisWeek: boolean;
 }
@@ -400,6 +409,9 @@ export interface ApiContract {
   api_importStaff: [In<typeof S.importStaffInput>, ImportRowResult[]];
   api_weekSchedules: [In<typeof S.weekRef>, WeekScheduleRow[]];
   api_saveWeekSchedules: [In<typeof S.saveWeekSchedulesInput>, WeekScheduleRow[]];
+  api_listOfficeHours: [Empty, OfficeHoursDto[]];
+  api_saveOfficeHours: [In<typeof S.saveOfficeHoursInput>, OfficeHoursDto[]];
+  api_removeOfficeHours: [In<typeof S.removeOfficeHoursInput>, OfficeHoursDto[]];
   api_listTardiness: [In<typeof S.employeeRef>, TardinessDto[]];
   api_saveTardiness: [In<typeof S.saveTardinessInput>, TardinessDto[]];
   api_deleteTardiness: [In<typeof S.deleteTardinessInput>, TardinessDto[]];

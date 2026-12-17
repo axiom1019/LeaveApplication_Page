@@ -58,10 +58,15 @@ function clock(time: string): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
 }
 
-/** The official hours line, from the schedule most of the month's workdays follow. */
+/**
+ * The official hours line, from the schedule most of the month's workdays follow. Days of an office
+ * hours memo (8:00 to 5:00) are left out of the count; their times show on their rows.
+ */
 function officialHours(days: DtrDayDto[]): string {
-  const compressed = days.filter((d) => d.schedule === 'COMPRESSED').length;
-  const schedule = compressed > days.length / 2 ? 'COMPRESSED' : 'STANDARD';
+  const own = days.filter((d) => d.schedule !== 'MEMO_8_TO_5');
+  if (own.length === 0 && days.length > 0) return 'Mon-Fri 8:00 AM - 12:00 NN, 1:00 - 5:00 PM (office memo)';
+  const compressed = own.filter((d) => d.schedule === 'COMPRESSED').length;
+  const schedule = compressed > own.length / 2 ? 'COMPRESSED' : 'STANDARD';
   const h = OFFICE_HOURS[schedule];
   const span = `${clock(h.amIn)} AM - ${clock(h.amOut)} NN, ${clock(h.pmIn)} - ${clock(h.pmOut)} PM`;
   return schedule === 'COMPRESSED' ? `Mon-Thu ${span}` : `Mon-Fri ${span}`;

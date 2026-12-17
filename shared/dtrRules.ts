@@ -22,6 +22,7 @@ export const OFFICE_HOURS: Record<
 > = {
   STANDARD: { amIn: '07:00', amOut: '12:00', pmIn: '13:00', pmOut: '16:00' },
   COMPRESSED: { amIn: '07:00', amOut: '12:00', pmIn: '13:00', pmOut: '18:00' },
+  MEMO_8_TO_5: { amIn: '08:00', amOut: '12:00', pmIn: '13:00', pmOut: '17:00' },
 };
 
 /** 'HH:MM' → minutes after midnight. */

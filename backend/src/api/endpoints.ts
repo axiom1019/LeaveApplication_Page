@@ -201,6 +201,9 @@ export const endpoints: Endpoints = {
   }),
   api_weekSchedules: authed('api_weekSchedules', (deps, c, input) => admin.weekSchedules(deps, c, parse(S.weekRef, input).week)),
   api_saveWeekSchedules: authed('api_saveWeekSchedules', (deps, c, input) => admin.saveWeekSchedules(deps, c, parse(S.saveWeekSchedulesInput, input))),
+  api_listOfficeHours: authed('api_listOfficeHours', (deps, c) => admin.listOfficeHours(deps, c)),
+  api_saveOfficeHours: authed('api_saveOfficeHours', (deps, c, input) => admin.saveOfficeHours(deps, c, parse(S.saveOfficeHoursInput, input))),
+  api_removeOfficeHours: authed('api_removeOfficeHours', (deps, c, input) => admin.removeOfficeHours(deps, c, parse(S.removeOfficeHoursInput, input).entryId)),
   api_importStaff: authed('api_importStaff', (deps, c, input) => {
     const v = parse(S.importStaffInput, input);
     return importStaff(deps, c, v.rows, v.apply);

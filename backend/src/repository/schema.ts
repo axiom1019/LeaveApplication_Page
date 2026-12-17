@@ -74,6 +74,11 @@ export const TABLES = {
     id: 'mark_id',
     columns: ['mark_id', 'employee_id', 'kind', 'number', 'date_from', 'date_to', 'part', 'purpose', 'created_by', 'created_at', 'deleted_at'],
   },
+  /** Central Office memos setting office-wide hours for some dates (schedule MEMO_8_TO_5), over everyone's own schedule. */
+  OfficeHours: {
+    id: 'entry_id',
+    columns: ['entry_id', 'date_from', 'date_to', 'schedule', 'memo', 'created_by', 'created_at', 'deleted_at'],
+  },
   Settings: { id: 'key', columns: ['key', 'value', 'updated_by', 'updated_at'] },
   AuditLog: { id: 'log_id', columns: ['log_id', 'at', 'actor_id', 'actor_email', 'action', 'entity_id', 'detail_json'] },
 } as const;

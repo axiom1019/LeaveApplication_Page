@@ -204,6 +204,13 @@ export const saveWeekSchedulesInput = z.object({
   changes: z.array(z.object({ employeeId: id, schedule: z.enum(WORK_SCHEDULES) })).max(500),
 });
 
+/** An office hours memo: 8:00 AM to 5:00 PM for everyone on these dates (at most 31 days). */
+export const saveOfficeHoursInput = z
+  .object({ dateFrom: isoDate, dateTo: isoDate, memo: text(120).min(1, 'Type the memo number or subject') })
+  .refine((v) => v.dateTo >= v.dateFrom, { message: 'The last day is before the first day', path: ['dateTo'] })
+  .refine((v) => (Date.parse(v.dateTo) - Date.parse(v.dateFrom)) / 86400000 <= 30, { message: 'At most 31 days per memo', path: ['dateTo'] });
+export const removeOfficeHoursInput = z.object({ entryId: id });
+
 const cell = z.string().max(300).optional();
 export const importStaffInput = z.object({
   apply: z.boolean(),

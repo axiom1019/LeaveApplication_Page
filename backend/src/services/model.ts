@@ -1,11 +1,11 @@
 /* Rows ↔ typed records. All sheet access in services goes through here or db directly. */
-import { GOVMAIL_DOMAIN, ROLES, type ApplicationStatus, type EmploymentType, type WorkSchedule, type LeaveCreditsMode, type Role, type Section, type SignMethod, type Signatory, type StepSignatory } from '@shared/constants';
+import { GOVMAIL_DOMAIN, ROLES, type ApplicationStatus, type EmploymentType, type PersonSchedule, type WorkSchedule, type LeaveCreditsMode, type Role, type Section, type SignMethod, type Signatory, type StepSignatory } from '@shared/constants';
 import type { EmployeeDto, SettingsDto } from '@shared/api';
 import type { LeaveDetails } from '@shared/schemas';
 import type { LeaveTypeCode } from '@shared/leaveTypes';
 import { bool, boolCell, int } from '../repository/cells';
 import type { RowOf } from '../repository/schema';
-import type { ScheduleChange } from '@shared/schedule';
+import { memoChanges, type OfficeMemo, type ScheduleChange } from '@shared/schedule';
 import { holidayMap, type HolidayRow } from '@shared/holidays';
 import type { Db, Deps } from '../platform/types';
 
@@ -21,7 +21,7 @@ export interface Employee {
   employmentType: EmploymentType;
   /** HR marked this person a solo parent: 7 days of solo parent leave a year (RA 8972). */
   soloParent: boolean;
-  workSchedule: WorkSchedule;
+  workSchedule: PersonSchedule;
   /** AC-No. on the biometric device; '' until HR links it on an upload. */
   biometricId: string;
   roles: Role[];
@@ -408,15 +408,42 @@ export const loadEmployees = (db: Db) => new Map(db.readAll('Employees').map((r)
 export const loadDivisions = (db: Db) => new Map(db.readAll('Divisions').map((r) => [r.division_id, toDivision(r)]));
 
 /** A person's schedule changes, oldest first (see shared/schedule.ts). */
-export function loadScheduleChanges(db: Db, employeeId?: string): Map<string, ScheduleChange[]> {
-  const out = new Map<string, ScheduleChange[]>();
+/** Office hours memos in force (not removed), oldest first. */
+export function loadOfficeMemos(db: Db): (OfficeMemo & { entryId: string; memo: string; createdAt: string })[] {
+  return db
+    .readAll('OfficeHours')
+    .filter((r) => !r.deleted_at)
+    .map((r) => ({ entryId: r.entry_id, dateFrom: r.date_from, dateTo: r.date_to, schedule: 'MEMO_8_TO_5' as const, memo: r.memo, createdAt: r.created_at }))
+    .sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
+}
+
+/** Schedule changes by person; a person with none still gets the office memos (get never misses them). */
+class ChangesByPerson extends Map<string, ScheduleChange[]> {
+  constructor(private readonly memos: ScheduleChange[]) {
+    super();
+  }
+  override get(key: string): ScheduleChange[] | undefined {
+    return super.get(key) ?? (this.memos.length ? this.memos : undefined);
+  }
+}
+
+/**
+ * Each person's schedule changes, oldest first, plus the office hours memos (which hold only on their
+ * dates, for everyone). `withMemos` false gives the person's own changes only (the Work schedules page).
+ */
+export function loadScheduleChanges(db: Db, employeeId?: string, withMemos = true): Map<string, ScheduleChange[]> {
+  const memos = withMemos ? memoChanges(loadOfficeMemos(db)) : [];
+  const out = new ChangesByPerson(memos);
   for (const r of db.readAll('ScheduleChanges')) {
     if (r.deleted_at || (employeeId && r.employee_id !== employeeId)) continue;
     const list = out.get(r.employee_id) ?? [];
     list.push({ from: r.effective_from, schedule: r.schedule === 'COMPRESSED' ? 'COMPRESSED' : 'STANDARD' });
     out.set(r.employee_id, list);
   }
-  for (const list of out.values()) list.sort((a, b) => a.from.localeCompare(b.from));
+  for (const [key, list] of out) {
+    list.sort((a, b) => a.from.localeCompare(b.from));
+    out.set(key, [...list, ...memos]);
+  }
   return out;
 }
 
