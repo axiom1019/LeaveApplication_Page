@@ -103,8 +103,13 @@ export const onBusyChange = (fn: (n: number) => void) => {
 };
 /** Calls that change something; while one runs, the page shows "Saving…". */
 const SAVES = /^api_(save|delete|add|remove|file|sign|record|withdraw|cancel|import|correct|send|upload(Signature|Attendance))/;
+let lastSaving = 0;
 const tell = () => {
   const n = [...inFlight.keys()].filter((k) => SAVES.test(k.slice(0, k.indexOf(':')))).length;
+  // Only when the number of saves changes: pages start loading while they render, and telling the
+  // app then would update it in the middle of a render.
+  if (n === lastSaving) return;
+  lastSaving = n;
   busyListeners.forEach((fn) => fn(n));
 };
 
@@ -148,7 +153,14 @@ export function api<K extends ApiName>(name: K, input?: ApiContract[K][0]): Prom
 async function send<K extends ApiName>(name: K, input?: ApiContract[K][0]): Promise<ApiContract[K][1]> {
   const t = await transport();
   const token = getToken();
-  const res = await t(name, { ...(input ?? {}), ...(token ? { token } : {}), ...(isSignedOut() ? { signedOut: true } : {}) });
+  let res: ApiResult<unknown>;
+  try {
+    res = await t(name, { ...(input ?? {}), ...(token ? { token } : {}), ...(isSignedOut() ? { signedOut: true } : {}) });
+  } catch {
+    // Apps Script could not be reached or timed out (no internet, Google busy): nothing was saved
+    // unless the server finished before the reply was lost, so say what to check.
+    throw new ApiCallError({ code: 'INTERNAL', message: 'Could not reach the server. Check your internet connection, then try again. If you were saving, check the list first so it is not saved twice.' });
+  }
   if (!res.ok) {
     if (res.error.code === 'UNAUTHENTICATED' && name !== 'api_session') onUnauthenticated?.();
     throw new ApiCallError(res.error);

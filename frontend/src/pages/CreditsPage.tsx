@@ -325,6 +325,8 @@ function CocLedger(props: { employeeId: string; onChanged: () => Promise<void>; 
                           className="btn"
                           aria-label={x.kind === 'DEDUCTED' ? 'Remove this deduction' : 'Remove this COC'}
                           onClick={async () => {
+                            const what = x.kind === 'DEDUCTED' ? `the deduction of ${Math.abs(x.hours)} hours` : `${x.hours} hours of COC`;
+                            if (!window.confirm(`Remove ${what} dated ${formatLongDate(x.earnedOn)}?`)) return;
                             try {
                               list.setData(await api('api_deleteCoc', { entryId: x.entryId }));
                               await props.onChanged();

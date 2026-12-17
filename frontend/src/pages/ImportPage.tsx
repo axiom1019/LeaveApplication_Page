@@ -68,7 +68,7 @@ function toRows(table: string[][]): { rows: ImportStaffRow[]; unknown: string[] 
 
 const template = () => {
   const head = COLUMNS.map((c) => c.header).join(',');
-  const sample = ['Dela Cruz', 'Juan', 'Santos', 'juan.delacruz@dhsud.gov.ph', 'AFD', 'Administrative Officer II', '35,000', 'Regular', '12.5', '10.25', '2026-11-30', 'skeletal', 'no', ''].join(',');
+  const sample = ['Dela Cruz', 'Juan', 'Santos', 'juan.delacruz@dhsud.gov.ph', 'AFD', 'Administrative Officer II', '"35,000"', 'Regular', '12.5', '10.25', '2026-11-30', 'skeletal', 'no', ''].join(',');
   const url = URL.createObjectURL(new Blob([`${head}\n${sample}\n`], { type: 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;

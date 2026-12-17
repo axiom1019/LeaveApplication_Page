@@ -23,7 +23,7 @@ import {
   type SendTardinessResult,
   type TravelMarkDto,
 } from '@shared/attendance';
-import { formatInclusiveDates } from '@shared/dates';
+import { formatInclusiveDates, manilaDate } from '@shared/dates';
 import { DTR_STATUS_LABELS, hoursMinutes } from '@shared/dtrRules';
 import { XlsReadError, readXls } from '@shared/xls';
 import { api, errorText, fieldErrors } from '../api/client';
@@ -465,6 +465,11 @@ export function BiometricUploadPage() {
     setErr('');
     setFileName(file.name);
     const read = await readReport(file);
+    // A day after today can't have punches yet: most likely the device clock or the date format is off.
+    const today = manilaDate(Date.now());
+    const future = read.rows.filter((r) => r.date > today);
+    read.rows = read.rows.filter((r) => r.date <= today);
+    if (future.length) read.problems.push(...future.map((r) => `Line ${r.line}: ${r.date} has not come yet (check the device's date)`));
     setRows(read.rows);
     setFileProblems(read.problems);
     if (read.rows.length === 0) return;
