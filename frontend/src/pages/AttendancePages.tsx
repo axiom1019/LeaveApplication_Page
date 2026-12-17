@@ -73,6 +73,7 @@ function remarks(day: DtrDayDto): string {
   if (day.status === 'HOLIDAY') parts.push(day.holidayName || 'Holiday');
   else if (day.status === 'DAY_OFF' && day.weekday >= 1 && day.weekday <= 5) parts.push('Compressed (day off)');
   else if (day.status !== 'TRAVEL' && day.status !== 'LEAVE' && DTR_STATUS_LABELS[day.status]) parts.push(DTR_STATUS_LABELS[day.status]);
+  if (day.schedule === 'MEMO_8_TO_5' && day.status !== 'HOLIDAY') parts.push('Office memo: 8:00 to 5:00');
   if (day.correction) parts.push(`Corrected by ${day.correction.by}: ${day.correction.reason}`);
   if (day.lateMinutes > 0) parts.push(`Late ${day.lateMinutes} min`);
   if (day.undertimeMinutes > 0) parts.push(`Undertime ${day.undertimeMinutes} min`);

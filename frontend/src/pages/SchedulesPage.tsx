@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import type { WeekScheduleRow } from '@shared/api';
-import { WORK_SCHEDULE_INFO, type WorkSchedule } from '@shared/constants';
-import { addDays, formatLongDate } from '@shared/dates';
+import type { OfficeHoursDto, WeekScheduleRow } from '@shared/api';
+import { WORK_SCHEDULES, type PersonSchedule } from '@shared/constants';
+import { addDays, formatInclusiveDates, formatLongDate } from '@shared/dates';
 import { mondayOf } from '@shared/schedule';
 import { api, errorText } from '../api/client';
 import { Loading, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
 
-const SHORT: Record<WorkSchedule, string> = { STANDARD: 'Skeletal (8 h, Mon–Fri)', COMPRESSED: 'Compressed (10 h, Mon–Thu)' };
+const SHORT: Record<PersonSchedule, string> = { STANDARD: 'Skeletal (8 h, Mon–Fri)', COMPRESSED: 'Compressed (10 h, Mon–Thu)' };
 
 /** HR sets who works skeletal or compressed, week by week. A change lasts until the next one. */
 export function SchedulesPage() {
@@ -15,7 +15,7 @@ export function SchedulesPage() {
   const toast = useToast();
   const [week, setWeek] = useState(() => mondayOf(boot.today));
   const list = useLoad(() => api('api_weekSchedules', { week }), [week]);
-  const [edits, setEdits] = useState<Record<string, WorkSchedule>>({});
+  const [edits, setEdits] = useState<Record<string, PersonSchedule>>({});
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export function SchedulesPage() {
     setEdits({});
     setWeek(addDays(week, n * 7));
   };
-  const setAll = (s: WorkSchedule) => setEdits(Object.fromEntries(rows.map((r) => [r.employeeId, s])));
+  const setAll = (s: PersonSchedule) => setEdits(Object.fromEntries(rows.map((r) => [r.employeeId, s])));
 
   const save = async () => {
     setBusy(true);
@@ -54,6 +54,7 @@ export function SchedulesPage() {
           </p>
         </div>
       </div>
+      <OfficeHoursMemos week={week} />
       <div className="filters" style={{ alignItems: 'center' }}>
         <button className="btn" style={{ minWidth: 0 }} onClick={() => go(-1)} aria-label="Previous week">
           ‹
@@ -96,11 +97,11 @@ export function SchedulesPage() {
                     <td>
                       <select
                         value={current(r)}
-                        onChange={(e) => setEdits({ ...edits, [r.employeeId]: e.target.value as WorkSchedule })}
+                        onChange={(e) => setEdits({ ...edits, [r.employeeId]: e.target.value as PersonSchedule })}
                         aria-label={`Schedule of ${r.employeeName} this week`}
                         style={{ maxWidth: 260 }}
                       >
-                        {(Object.keys(WORK_SCHEDULE_INFO) as WorkSchedule[]).map((s) => (
+                        {WORK_SCHEDULES.map((s) => (
                           <option key={s} value={s}>
                             {SHORT[s]}
                           </option>
@@ -128,4 +129,86 @@ export function SchedulesPage() {
       )}
     </>
   );
+}
+
+/**
+ * Central Office memos: on their dates everyone works 8:00 AM to 5:00 PM, Monday to Friday, whatever
+ * their own schedule (e.g. the rest of a holiday week). Without a memo, skeletal and compressed stay.
+ */
+function OfficeHoursMemos({ week }: { week: string }) {
+  const list = useLoad(() => api('api_listOfficeHours'));
+  const [dateFrom, setFrom] = useState('');
+  const [dateTo, setTo] = useState('');
+  const [memo, setMemo] = useState('');
+  const [err, setErr] = useState('');
+  const run = async (call: () => Promise<OfficeHoursDto[]>) => {
+    try {
+      list.setData(await call());
+      setErr('');
+      return true;
+    } catch (e) {
+      setErr(errorText(e));
+      return false;
+    }
+  };
+  const friday = addDays(week, 4);
+  const thisWeek = (list.data ?? []).filter((m) => m.dateFrom <= friday && m.dateTo >= week);
+  return (
+    <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <h2 style={{ fontSize: '1rem', margin: '0 0 4px' }}>Office hours memos</h2>
+      <p className="small muted" style={{ marginBottom: 12 }}>
+        When Central Office issues a memo (for example on a holiday week), add its dates here: everyone works 8:00 AM to 5:00 PM, Monday to Friday, on
+        those dates, and late, undertime and leave days follow those hours. Fridays are working days even for compressed staff. Without a memo, skeletal
+        and compressed stay as set below.
+      </p>
+      {err && <div className="form-err">{err}</div>}
+      <form
+        className="filters"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run(() => api('api_saveOfficeHours', { dateFrom, dateTo: dateTo || dateFrom, memo }))) {
+            setFrom('');
+            setTo('');
+            setMemo('');
+          }
+        }}
+      >
+        <input type="date" value={dateFrom} onChange={(e) => setFrom(e.target.value)} aria-label="First day" required />
+        <input type="date" value={dateTo} min={dateFrom} onChange={(e) => setTo(e.target.value)} aria-label="Last day" />
+        <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Memo number or subject" aria-label="Memo" required />
+        <button className="btn primary" type="submit">
+          Add memo
+        </button>
+      </form>
+      {list.data ? (
+        list.data.length > 0 && (
+          <table className="grid">
+            <tbody>
+              {list.data.map((m) => (
+                <tr key={m.entryId}>
+                  <td className="nowrap">{formatInclusiveDates(dateList(m.dateFrom, m.dateTo))}</td>
+                  <td>
+                    {m.memo} {thisWeek.includes(m) && <span className="badge-warn">This week</span>}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button className="btn danger" onClick={() => void run(() => api('api_removeOfficeHours', { entryId: m.entryId }))}>
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      ) : (
+        <Loading error={list.error} />
+      )}
+    </div>
+  );
+}
+
+function dateList(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to && out.length < 40; d = addDays(d, 1)) out.push(d);
+  return out;
 }

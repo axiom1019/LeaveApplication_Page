@@ -1,5 +1,5 @@
-import type { DivisionDto, EmployeeDto, OicDto, SettingsDto, WeekScheduleRow } from '@shared/api';
-import type { Role, WorkSchedule } from '@shared/constants';
+import type { DivisionDto, EmployeeDto, OfficeHoursDto, OicDto, SettingsDto, WeekScheduleRow } from '@shared/api';
+import type { PersonSchedule, Role, WorkSchedule } from '@shared/constants';
 import { scheduleOn } from '@shared/schedule';
 import { allHolidays, yearlyHolidays, type HolidayItem } from '@shared/holidays';
 import { manilaDate } from '@shared/dates';
@@ -23,6 +23,7 @@ import {
   type Employee,
   loadScheduleChanges,
   holidayRows,
+  loadOfficeMemos,
 } from './model';
 
 const now = (deps: Deps) => new Date(deps.nowMs()).toISOString();
@@ -376,7 +377,7 @@ export function weekSchedules(deps: Deps, c: Caller, week: string): WeekSchedule
   requireRole(c, 'HR', 'ADMIN');
   const db = deps.db.get();
   const divisions = loadDivisions(db);
-  const changes = loadScheduleChanges(db);
+  const changes = loadScheduleChanges(db, undefined, false);
   return [...loadEmployees(db).values()]
     .filter((e) => e.isActive)
     .map((e) => {
@@ -387,7 +388,7 @@ export function weekSchedules(deps: Deps, c: Caller, week: string): WeekSchedule
         divisionName: divisions.get(e.divisionId)?.name ?? '',
         divisionCode: divisions.get(e.divisionId)?.code ?? '',
         usual: e.workSchedule,
-        schedule: scheduleOn(e.workSchedule, list, week),
+        schedule: scheduleOn(e.workSchedule, list, week) as PersonSchedule,
         setThisWeek: list.some((x) => x.from === week),
       };
     })
@@ -403,7 +404,7 @@ export function saveWeekSchedules(deps: Deps, c: Caller, input: { week: string; 
   deps.lock.run(() => {
     const db = deps.db.get();
     const employees = loadEmployees(db);
-    const all = loadScheduleChanges(db);
+    const all = loadScheduleChanges(db, undefined, false);
     const at = new Date(deps.nowMs()).toISOString();
     for (const ch of input.changes) {
       const e = employees.get(ch.employeeId);
@@ -418,4 +419,46 @@ export function saveWeekSchedules(deps: Deps, c: Caller, input: { week: string; 
     }
   });
   return weekSchedules(deps, c, input.week);
+}
+
+// ---------------------------------------------------------------- office hours memos
+
+/** Central Office memos setting 8:00 AM to 5:00 PM for everyone on some dates (HR, administrator). */
+export function listOfficeHours(deps: Deps, c: Caller): OfficeHoursDto[] {
+  requireRole(c, 'HR', 'ADMIN');
+  return loadOfficeMemos(deps.db.get()).map(({ entryId, dateFrom, dateTo, memo, createdAt }) => ({ entryId, dateFrom, dateTo, memo, createdAt }));
+}
+
+export function saveOfficeHours(deps: Deps, c: Caller, input: { dateFrom: string; dateTo: string; memo: string }): OfficeHoursDto[] {
+  requireRole(c, 'HR', 'ADMIN');
+  deps.lock.run(() => {
+    const db = deps.db.get();
+    const overlap = loadOfficeMemos(db).find((m) => m.dateFrom <= input.dateTo && m.dateTo >= input.dateFrom);
+    if (overlap) throw new AppError('CONFLICT', `These dates overlap the memo "${overlap.memo}" (${overlap.dateFrom} to ${overlap.dateTo}). Remove it first.`);
+    const entryId = deps.uuid();
+    db.append('OfficeHours', {
+      entry_id: entryId,
+      date_from: input.dateFrom,
+      date_to: input.dateTo,
+      schedule: 'MEMO_8_TO_5',
+      memo: input.memo,
+      created_by: c.employee.employeeId,
+      created_at: now(deps),
+      deleted_at: '',
+    });
+    audit(deps, c.employee.employeeId, c.email, 'ADD_OFFICE_HOURS', entryId, input);
+  });
+  return listOfficeHours(deps, c);
+}
+
+export function removeOfficeHours(deps: Deps, c: Caller, entryId: string): OfficeHoursDto[] {
+  requireRole(c, 'HR', 'ADMIN');
+  deps.lock.run(() => {
+    const db = deps.db.get();
+    const row = db.findOne('OfficeHours', 'entry_id', entryId);
+    if (!row || row.deleted_at) throw new AppError('NOT_FOUND', 'Memo not found.');
+    db.replace('OfficeHours', entryId, { ...row, deleted_at: now(deps) });
+    audit(deps, c.employee.employeeId, c.email, 'REMOVE_OFFICE_HOURS', entryId, { dateFrom: row.date_from, dateTo: row.date_to, memo: row.memo });
+  });
+  return listOfficeHours(deps, c);
 }

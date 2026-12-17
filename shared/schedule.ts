@@ -11,14 +11,33 @@ export interface ScheduleChange {
   /** Monday the schedule starts. */
   from: string;
   schedule: WorkSchedule;
+  /**
+   * Set on an office hours memo: the schedule holds only from `from` to `to` (any days), for everyone,
+   * over the person's own schedule. After it the person's own schedule applies again.
+   */
+  to?: string;
 }
 
 export function scheduleOn(usual: WorkSchedule, changes: readonly ScheduleChange[], date: string): WorkSchedule {
   let s = usual;
   let at = '';
-  for (const c of changes) if (c.from <= date && c.from >= at) (s = c.schedule), (at = c.from);
-  return s;
+  let memo: ScheduleChange | undefined;
+  for (const c of changes) {
+    if (c.to !== undefined) {
+      if (c.from <= date && date <= c.to && (!memo || c.from >= memo.from)) memo = c;
+    } else if (c.from <= date && c.from >= at) (s = c.schedule), (at = c.from);
+  }
+  return memo ? memo.schedule : s;
 }
+
+/** Office hours memos as schedule changes that hold only on their dates. */
+export interface OfficeMemo {
+  dateFrom: string;
+  dateTo: string;
+  schedule: WorkSchedule;
+}
+export const memoChanges = (memos: readonly OfficeMemo[]): ScheduleChange[] =>
+  memos.map((m) => ({ from: m.dateFrom, to: m.dateTo, schedule: m.schedule }));
 
 /** Monday of the week `date` falls in. */
 export function mondayOf(date: string): string {

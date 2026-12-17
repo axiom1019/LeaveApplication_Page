@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { DivisionDto, EmployeeDto } from '@shared/api';
-import { ROLES, ROLE_LABELS, WORK_SCHEDULES, WORK_SCHEDULE_INFO, type Role, type WorkSchedule } from '@shared/constants';
+import { ROLES, ROLE_LABELS, WORK_SCHEDULES, WORK_SCHEDULE_INFO, type PersonSchedule, type Role } from '@shared/constants';
 import { api, errorText, fieldErrors } from '../api/client';
 import { Field, Loading, Modal, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
@@ -344,7 +344,7 @@ function EmployeeForm(props: { person: EmployeeDto | null; divisions: DivisionDt
         {text('position', 'Position')}
         {text('salary', 'Salary', 'As printed on item 5 of the form')}
         <Field label="Usual work schedule" error={errors.workSchedule} hint="Week-by-week changes go under Work schedules. Compressed: a leave day takes 1.25 of VL/SL, a half day 0.625.">
-          <select value={f.workSchedule} onChange={(e) => set({ workSchedule: e.target.value as WorkSchedule })}>
+          <select value={f.workSchedule} onChange={(e) => set({ workSchedule: e.target.value as PersonSchedule })}>
             {WORK_SCHEDULES.map((w) => (
               <option key={w} value={w}>
                 {WORK_SCHEDULE_INFO[w].label}

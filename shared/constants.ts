@@ -58,8 +58,16 @@ export const SECTION_LABELS: Record<Section, string> = {
  * Friday), so a day takes 1 day of credit.
  */
 export const WORK_SCHEDULES = ['STANDARD', 'COMPRESSED'] as const;
-export type WorkSchedule = (typeof WORK_SCHEDULES)[number];
+/**
+ * MEMO_8_TO_5: office-wide 8:00 AM to 5:00 PM, Monday to Friday, for the dates of a Central Office memo
+ * (e.g. the rest of a holiday week). Not a person's own schedule: HR sets it under Work schedules →
+ * Office hours memos, and it applies to everyone on those dates (Ace, 2026-12-17).
+ */
+/** A person's own schedule (People, Work schedules). */
+export type PersonSchedule = (typeof WORK_SCHEDULES)[number];
+export type WorkSchedule = PersonSchedule | 'MEMO_8_TO_5';
 export const WORK_SCHEDULE_INFO: Record<WorkSchedule, { label: string; hours: number; weekdays: readonly number[] }> = {
+  MEMO_8_TO_5: { label: 'Office memo: 8:00 AM to 5:00 PM, Monday to Friday', hours: 8, weekdays: [1, 2, 3, 4, 5] },
   STANDARD: { label: 'Skeletal / regular: 8 hours a day, Monday to Friday', hours: 8, weekdays: [1, 2, 3, 4, 5] },
   COMPRESSED: { label: 'Compressed: 7:00 AM to 6:00 PM, Monday to Thursday (10 hours)', hours: 10, weekdays: [1, 2, 3, 4] },
 };
