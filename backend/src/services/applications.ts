@@ -1,4 +1,4 @@
-import type { ApplicationDetail, ApplicationSummary, SettingsDto, SignatureDto, StepDto } from '@shared/api';
+import type { ApplicationDetail, ApplicationSummary, CreditsLeftRow, SettingsDto, SignatureDto, StepDto } from '@shared/api';
 import { WORK_SCHEDULE_INFO, ROLE_LABELS, SECTION_LABELS, STATUS_LABELS, type Section, type WorkSchedule } from '@shared/constants';
 import { formatInclusiveDates, manilaDate, manilaDateTime, normalizeDates } from '@shared/dates';
 import { leaveDays, scheduleOn } from '@shared/schedule';
@@ -213,8 +213,9 @@ function creditsPrefill(ctx: Ctx, app: Application): ApplicationDetail['creditsP
   const sl = before('SL');
   const days = app.creditDays;
   // Forced leave is charged to vacation leave; special privilege leave has its own 3-day credit.
-  const lessVl = app.leaveType === 'VL' || app.leaveType === 'FL' ? days : 0;
-  const lessSl = app.leaveType === 'SL' ? days : 0;
+  // Sick leave beyond the SL balance is charged to vacation leave (CSC rules).
+  const lessSl = app.leaveType === 'SL' ? Math.min(days, Math.max(0, sl)) : 0;
+  const lessVl = app.leaveType === 'VL' || app.leaveType === 'FL' ? days : app.leaveType === 'SL' ? days - lessSl : 0;
   const f = (n: number) => (Math.round(n * 1000) / 1000).toString();
   return {
     asOf: ctx.today,
@@ -225,6 +226,42 @@ function creditsPrefill(ctx: Ctx, app: Application): ApplicationDetail['creditsP
     slLess: f(lessSl),
     slBalance: f(sl - lessSl),
   };
+}
+
+/** The credit lines a leave type uses. Forced leave also comes off vacation leave. */
+const CREDIT_LINES: Record<string, string[]> = { VL: ['VL'], FL: ['FL', 'VL'], SL: ['SL', 'VL'], SPL: ['SPL'], SOLO: ['SOLO'], WELLNESS: ['WELLNESS'], CTO: ['CTO'] };
+
+function creditsLeft(ctx: Ctx, app: Application): CreditsLeftRow[] {
+  const codes = CREDIT_LINES[app.leaveType];
+  const applicant = ctx.employees.get(app.applicantId);
+  if (!codes || !applicant) return [];
+  const others = ctx.db.readAll('Applications').map(toApplication).filter((a) => a.applicationId !== app.applicationId);
+  const cr = creditsFor(ctx.db, applicant, ctx.divisions, ctx.today, others);
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const rows: CreditsLeftRow[] = [];
+  let slShort = 0;
+  for (const code of codes) {
+    const l = cr.lines.find((x) => x.code === code);
+    if (!l) continue;
+    const hours = code === 'CTO';
+    const k = hours ? CREDIT_RULES.hoursPerDay : 1;
+    const before = r(l.available * k);
+    let need = hours ? (app.details.hours ?? app.workingDays * k) : code === 'SPL' || code === 'SOLO' || code === 'WELLNESS' ? app.workingDays : app.creditDays;
+    let note = (code === 'VL' || code === 'SL') && !cr.asOf ? 'HR has not entered the balance from the leave card yet.' : '';
+    if (app.leaveType === 'SL' && cr.asOf) {
+      // Sick leave beyond the SL balance comes out of vacation leave (CSC rules).
+      if (code === 'SL') {
+        slShort = r(Math.max(0, need - Math.max(0, before)));
+        need = r(need - slShort);
+      } else {
+        if (!slShort) continue;
+        need = slShort;
+        note = '';
+      }
+    }
+    rows.push({ label: l.label, unit: hours ? 'hours' : 'days', before, thisApplication: r(need), after: r(before - need), note });
+  }
+  return rows;
 }
 
 export function detail(ctx: Ctx, c: Caller, app: Application, sigs: Map<number, Signature>): ApplicationDetail {
@@ -250,6 +287,7 @@ export function detail(ctx: Ctx, c: Caller, app: Application, sigs: Map<number, 
     hrRemarks: app.hrRemarks,
     cancelReason: app.cancelReason,
     creditsPrefill: step?.section === '7A' && (canSign || isHr(c)) ? creditsPrefill(ctx, app) : null,
+    creditsLeft: creditsLeft(ctx, app),
     can: {
       cancel: app.status === 'PENDING' && sigs.size === 0 && (app.applicantId === me || isHr(c)),
       sign: canSign,
@@ -274,7 +312,7 @@ export function filingBlock(ctx: Ctx, e: Employee): string {
 const CLOSED = new Set(['CANCELLED', 'DISAPPROVED']);
 
 /** Refuses leave types the person is not entitled to, and CTO, wellness, SPL or solo parent leave beyond what is left. */
-function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], workingDays: number, all: Application[], hours?: number, maxHours?: number, schedules: WorkSchedule[] = []) {
+function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], workingDays: number, all: Application[], hours?: number, maxHours?: number, schedules: WorkSchedule[] = [], creditDays = workingDays) {
   if (!leaveTypesFor(me).some((t) => t.code === code)) {
     const msg =
       me.employmentType === 'COS'
@@ -303,6 +341,35 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
       const msg = `Special privilege leave can only be filed for dates in ${year}, the year you file it.`;
       throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
     }
+  }
+  if (code === 'SL') {
+    // Sick leave beyond the SL balance is charged to vacation leave (CSC rules; Ace 2026-12-17).
+    const cr = creditsFor(ctx.db, me, ctx.divisions, ctx.today, all);
+    const sl = cr.lines.find((l) => l.code === 'SL');
+    const vl = cr.lines.find((l) => l.code === 'VL');
+    if (!sl || !vl || !cr.asOf) return;
+    const left = Math.max(0, sl.available) + Math.max(0, vl.available);
+    if (creditDays > left + 1e-9) {
+      const held = sl.onHold + vl.onHold;
+      const msg = `You have ${Math.max(0, sl.available)} day(s) of Sick Leave and ${Math.max(0, vl.available)} day(s) of Vacation Leave left${held ? `, after ${held} on hold in other applications` : ''}. Sick leave beyond its balance comes from vacation leave, so this application can use at most ${left}. It needs ${creditDays}.`;
+      throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
+    }
+    return;
+  }
+  if (code === 'VL' || code === 'FL') {
+    // Ace 2026-12-17: no leave longer than the credits left (forced leave also needs the vacation leave).
+    const cr = creditsFor(ctx.db, me, ctx.divisions, ctx.today, all);
+    for (const lineCode of CREDIT_LINES[code] ?? []) {
+      const line = cr.lines.find((l) => l.code === lineCode);
+      // No balance on record yet: nothing to check against (signatories see that on the form).
+      if (!line || ((lineCode === 'VL' || lineCode === 'SL') && !cr.asOf)) continue;
+      if (creditDays > line.available + 1e-9) {
+        const left = Math.max(0, line.available);
+        const msg = `You have ${left} day${left === 1 ? '' : 's'} of ${line.label} left${line.onHold ? `, after ${line.onHold} on hold in other applications` : ''}. This application needs ${creditDays}.`;
+        throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
+      }
+    }
+    return;
   }
   if (!['CTO', 'WELLNESS', 'SPL', 'SOLO'].includes(code)) return;
   const leaveYear = (dates[0] ?? ctx.today).slice(0, 4);
@@ -355,6 +422,11 @@ export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: L
     if (block) throw new AppError('FORBIDDEN', block);
 
     const dates = normalizeDates(form.dates);
+    // Ace 2026-12-17: only sick leave may be filed for days that have passed.
+    if (form.leaveType !== 'SL' && dates.some((d) => d < ctx.today)) {
+      const msg = 'Only sick leave can be filed for days that have passed. Pick dates from today on.';
+      throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
+    }
     // Each date counts by the work schedule in force that week (skeletal or compressed).
     const changes = loadScheduleChanges(ctx.db, me.employeeId).get(me.employeeId) ?? [];
     const halfDays = normalizeDates(form.details.halfDays ?? []);
@@ -372,7 +444,7 @@ export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: L
       throw new AppError('CONFLICT', `You already have leave application ${clash.applicationId} covering some of these dates.`, { fields: { dates: 'Overlaps another application' } });
     }
     const schedules = days.workDates.map((d) => scheduleOn(me.workSchedule, changes, d));
-    checkCredits(ctx, me, form.leaveType, dates, workingDays, existing, form.leaveType === 'CTO' ? form.details.hours : undefined, days.hours, schedules);
+    checkCredits(ctx, me, form.leaveType, dates, workingDays, existing, form.leaveType === 'CTO' ? form.details.hours : undefined, days.hours, schedules, days.creditDays);
 
     const year = ctx.today.slice(0, 4);
     const prefix = `LA-${year}-`;
