@@ -5,6 +5,7 @@ import { COC_RULES } from '@shared/cocRules';
 import { formatLongDate } from '@shared/dates';
 import { api, errorText, fieldErrors } from '../api/client';
 import { CocCertificates } from '../components/CocCertificates';
+import { CreditHistory } from '../components/CreditHistory';
 import { CreditsTable, creditsCaption } from '../components/CreditsTable';
 import { Field, Loading, Modal, useLoad, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
@@ -159,6 +160,9 @@ function CreditsDialog(props: { credits: CreditsDto; onClose: () => void; onChan
       <p className="small muted" style={{ marginTop: -8, marginBottom: 20 }}>
         {creditsCaption(c)}
       </p>
+      <div style={{ marginBottom: 24 }}>
+        <CreditHistory employeeId={c.employeeId} reloadKey={c} />
+      </div>
       {c.employmentType !== 'COS' &&
         (canEdit ? <BalanceForm credits={c} onSaved={refresh} /> : <p className="small muted">Only HR and the administrator can change balances.</p>)}
       {c.employmentType !== 'COS' && (

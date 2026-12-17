@@ -53,7 +53,7 @@ export function monthsBetween(from: string, to: string): number {
   return Math.max(0, monthEndsUpTo(to) - monthEndsUpTo(from));
 }
 
-interface CocEntry {
+export interface CocEntry {
   entryId: string;
   employeeId: string;
   earnedOn: string;
@@ -67,7 +67,7 @@ interface CocEntry {
 
 const numOrNull = (v: string | undefined) => (v ? Number(v) : null);
 
-function cocEntries(db: Db, employeeId: string): CocEntry[] {
+export function cocEntries(db: Db, employeeId: string): CocEntry[] {
   return db
     .readAll('CocEntries')
     .filter((r) => r.employee_id === employeeId && !r.deleted_at)
@@ -96,7 +96,7 @@ interface CocTaken {
  * the leave and not yet lapsed on it. Returns each entry's remaining hours, and what each use took from
  * which entry (for the back of the Certificate of COC Earned).
  */
-function cocLedger(entries: CocEntry[], approvedCto: Application[]): { left: Map<string, number>; taken: CocTaken[] } {
+export function cocLedger(entries: CocEntry[], approvedCto: Application[]): { left: Map<string, number>; taken: CocTaken[] } {
   const earned = entries.filter((e) => e.hours > 0);
   const left = new Map(earned.map((e) => [e.entryId, e.hours]));
   const taken: CocTaken[] = [];
@@ -143,7 +143,7 @@ export interface TardinessEntry {
   remarks: string;
 }
 
-function tardinessEntries(db: Db, employeeId: string): TardinessEntry[] {
+export function tardinessEntries(db: Db, employeeId: string): TardinessEntry[] {
   return db
     .readAll('Tardiness')
     .filter((r) => r.employee_id === employeeId && !r.deleted_at)

@@ -41,6 +41,8 @@ export const API_NAMES = [
   'api_saveCoc',
   'api_deleteCoc',
   'api_myCoc',
+  'api_myCreditHistory',
+  'api_creditHistory',
   'api_myCocCertificates',
   'api_listCocCertificates',
   'api_cocCertificateHtml',
