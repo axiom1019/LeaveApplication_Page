@@ -22,7 +22,9 @@ const CSS = `
   @page { size: A4; margin: 0.35in 0.3in; }
   body { font-family: 'Times New Roman', Times, serif; color: #000; margin: 0; font-size: 9pt; }
   .sheet { display: flex; justify-content: space-between; }
-  .copy { width: 3.65in; }
+  /* A hair of padding so the table's outer border never sits on the page/copy edge, where the print
+     preview can drop it when it scales the page (Ace, 2026-12-17). */
+  .copy { width: 3.65in; box-sizing: border-box; padding: 0 1.5px; }
   .formno { font-size: 8pt; font-style: italic; }
   .title { text-align: center; font-weight: bold; font-size: 11pt; letter-spacing: 0.5px; margin-top: 4px; }
   .orn { text-align: center; font-size: 8pt; margin-bottom: 6px; }
@@ -30,7 +32,7 @@ const CSS = `
   .cap { text-align: center; font-size: 7.5pt; margin-bottom: 4px; }
   .line { font-size: 8.5pt; margin: 2px 0; }
   .ln { display: inline-block; border-bottom: 1px solid #000; min-width: 1.6in; text-align: center; }
-  table { border-collapse: collapse; width: 100%; margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 4px; border: 1.5px solid #000; }
   th, td { border: 1px solid #000; text-align: center; padding: 0 2px; height: 0.205in; font-size: 8.5pt; }
   th { font-weight: normal; font-size: 8pt; height: auto; padding: 1px; }
   td.day { width: 0.32in; }
