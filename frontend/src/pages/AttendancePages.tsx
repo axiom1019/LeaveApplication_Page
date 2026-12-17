@@ -22,6 +22,7 @@ import {
   type SaveTravelMarkInput,
   type SendTardinessResult,
   type TravelMarkDto,
+  NEW_PERSON,
 } from '@shared/attendance';
 import { formatInclusiveDates, manilaDate } from '@shared/dates';
 import { DTR_STATUS_LABELS, hoursMinutes } from '@shared/dtrRules';
@@ -440,6 +441,7 @@ async function readReport(file: File): Promise<{ rows: BiometricRow[]; problems:
 
 function MatchBadge({ person, choice }: { person: BiometricPersonPreview; choice: string }) {
   if (choice === '') return <span className="pill CANCELLED">Skipped</span>;
+  if (choice === NEW_PERSON || person.match === 'NEW') return <span className="pill FOR_FILING">New person</span>;
   if (person.match === 'LINKED' && choice === person.employeeId) return <span className="pill APPROVED">Linked</span>;
   if (person.match === 'SUGGESTED' && choice === person.employeeId) return <span className="badge-warn">Suggested: check</span>;
   return <span className="pill PENDING">Picked</span>;
@@ -506,10 +508,12 @@ export function BiometricUploadPage() {
 
   const saved = result?.saved === true;
   const list = result?.people ?? [];
-  const chosenIds = Object.values(choices).filter((id) => id !== '');
+  const chosenIds = Object.values(choices).filter((id) => id !== '' && id !== NEW_PERSON);
   const twice = new Set(chosenIds.filter((id, i) => chosenIds.indexOf(id) !== i));
   const linkedCount = list.filter((p) => (choices[p.acNo] ?? '') !== '').length;
   const toCheck = list.filter((p) => p.match === 'SUGGESTED' && choices[p.acNo] === p.employeeId).length;
+  const skipped = list.filter((p) => (choices[p.acNo] ?? '') === '');
+  const newCount = Object.values(choices).filter((id) => id === NEW_PERSON).length;
 
   return (
     <>
@@ -591,6 +595,7 @@ export function BiometricUploadPage() {
                       ) : (
                         <select aria-label={`Person for AC-No. ${p.acNo}`} value={choices[p.acNo] ?? ''} onChange={(e) => setChoices({ ...choices, [p.acNo]: e.target.value })}>
                           <option value="">Skip (not in the app)</option>
+                          <option value={NEW_PERSON}>+ Add as new person: {p.nameInFile}</option>
                           {people.map((o) => (
                             <option key={o.value} value={o.value}>
                               {o.label}
@@ -610,6 +615,19 @@ export function BiometricUploadPage() {
               </tbody>
             </table>
           </div>
+          {!saved && skipped.length > 0 && (
+            <div className="actions" style={{ marginTop: 8 }}>
+              <button className="btn" type="button" onClick={() => setChoices({ ...choices, ...Object.fromEntries(skipped.map((p) => [p.acNo, NEW_PERSON])) })}>
+                Add all {skipped.length} skipped as new people
+              </button>
+            </div>
+          )}
+          {!saved && newCount > 0 && (
+            <p className="notice small" style={{ marginTop: 8 }}>
+              {newCount} new {newCount === 1 ? 'person' : 'people'} will be added from the device name, in ORD, with a placeholder email (they can't sign in yet). Fill in their email,
+              division and position under People.
+            </p>
+          )}
           {twice.size > 0 && !saved && <p className="neg small">One person is picked for two AC-Nos. Pick one AC-No. per person.</p>}
           {!saved && (
             <div className="actions" style={{ marginTop: 16, justifyContent: 'flex-end' }}>

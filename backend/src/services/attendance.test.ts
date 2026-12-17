@@ -46,6 +46,34 @@ describe('attendance (GAS)', () => {
     expect(dtrDay({ amIn: '07:05', amOut: '12:00', pmIn: '12:40', pmOut: '15:50' }, 'STANDARD', true, false)).toMatchObject({ status: 'OK', lateMinutes: 5, undertimeMinutes: 10, late: true });
   });
 
+  it('adds an AC-No. nobody has as a new person from the device name, and links it', () => {
+    const deps = seededDeps({ nowMs: NOW });
+    const rows = [...day('41', 'TEBEN LUKE G. DELA CRUZ', '2026-11-26', '07:00', '12:00', '12:30', '16:00'), ...day('42', 'NOEL REYES', '2026-11-26', '06:55', '12:01', '12:20', '16:05')];
+    as(deps, PEOPLE.hr);
+    const links = [
+      { acNo: '41', employeeId: 'NEW' },
+      { acNo: '42', employeeId: 'NEW' },
+    ];
+    const preview = ok(endpoints.api_uploadAttendance(deps, { apply: false, fileName: 'r.xls', rows, links }));
+    expect(preview.people.map((p) => [p.match, p.employeeName])).toEqual([
+      ['NEW', 'Teben Luke G. Dela Cruz'],
+      ['NEW', 'Noel Reyes'],
+    ]);
+    const before = ok(endpoints.api_listEmployees(deps, {})).length;
+    expect(before).toBe(ok(endpoints.api_listEmployees(deps, {})).length); // preview saved nothing
+    const saved = ok(upload(deps, rows, links));
+    expect(saved).toMatchObject({ saved: true, daysToSave: 2 });
+    expect(saved.people.map((p) => p.match)).toEqual(['NEW', 'NEW']);
+    const all = ok(endpoints.api_listEmployees(deps, {}));
+    expect(all.length).toBe(before + 2);
+    const teben = all.find((e) => e.lastName === 'Dela Cruz' && e.firstName === 'Teben Luke');
+    expect(teben).toMatchObject({ middleName: 'G', email: 'tebenluke.delacruz@placeholder.invalid', isActive: true, roles: [] });
+    // Next upload of the same AC-No. matches them without asking again.
+    const again = ok(endpoints.api_uploadAttendance(deps, { apply: false, fileName: 'r.xls', rows, links: [] }));
+    expect(again.people.map((p) => p.match)).toEqual(['LINKED', 'LINKED']);
+    expect(ok(endpoints.api_dtr(deps, { month: '2026-11', employeeId: teben!.employeeId })).days.find((d) => d.date === '2026-11-26')?.amIn).toBe('07:00');
+  });
+
   it('suggests the person by name, links the AC-No. on save, and builds the DTR', () => {
     const deps = seededDeps({ nowMs: NOW });
     const rows = day('7', 'BAUTISTA CARLO', '2026-11-26', '07:05', '12:00', '12:40', '16:00');

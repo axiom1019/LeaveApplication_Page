@@ -12,6 +12,7 @@
  *   sending late + undertime to leave credits (Tardiness). A late day earns no COC (office rule).
  */
 import {
+  NEW_PERSON,
   PUNCH_FIELDS,
   type AttendanceSummaryRow,
   type AttendanceUploadDto,
@@ -35,7 +36,7 @@ import { leaveType } from '@shared/leaveTypes';
 import { isWorkday, scheduleOn } from '@shared/schedule';
 import type { RowOf } from '../repository/schema';
 import type { Db, Deps } from '../platform/types';
-import { daysOf, hasPunch, mergeDay, suggestPeople, type DayPunches } from './attendanceRules';
+import { daysOf, hasPunch, mergeDay, splitDeviceName, suggestPeople, type DayPunches } from './attendanceRules';
 import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
 import { renderDtr } from './dtrForm';
@@ -91,6 +92,22 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
       groups.set(row.acNo, group);
     }
     const chosen = new Map(input.links.map((l) => [l.acNo, l.employeeId]));
+    // "Add as new person": on save, create them from the device name, then link like a person HR picked.
+    const added = new Set<string>();
+    for (const [acNo, id] of chosen) {
+      if (id !== NEW_PERSON) continue;
+      const group = groups.get(acNo);
+      if (!group) {
+        chosen.delete(acNo);
+        continue;
+      }
+      if (!input.apply) continue;
+      const e = newPersonFromDevice(deps, db, people, acNo, group.name);
+      people.push(e);
+      byId.set(e.employeeId, e);
+      chosen.set(acNo, e.employeeId);
+      added.add(acNo);
+    }
     const suggested = suggestPeople(
       [...groups].filter(([acNo]) => !chosen.has(acNo) && !byBiometric.has(acNo)).map(([acNo, g]) => ({ acNo, name: g.name })),
       people.map((p) => ({ id: p.employeeId, firstName: p.firstName, lastName: p.lastName, biometricId: p.biometricId || null })),
@@ -103,7 +120,9 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
     for (const [acNo, group] of [...groups].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b))) {
       let match: BiometricPersonPreview['match'] = 'NONE';
       let employeeId: string | null = null;
-      if (chosen.has(acNo)) {
+      if (chosen.get(acNo) === NEW_PERSON) {
+        match = 'NEW';
+      } else if (chosen.has(acNo)) {
         employeeId = chosen.get(acNo) ?? null;
         if (employeeId !== null && !byId.has(employeeId)) {
           problems.push(`AC-No. ${acNo}: the person picked no longer exists.`);
@@ -117,6 +136,7 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
         employeeId = suggested.get(acNo) ?? null;
         match = 'SUGGESTED';
       }
+      if (added.has(acNo)) match = 'NEW';
       const days = daysOf(group.rows);
       const person = employeeId === null ? undefined : byId.get(employeeId);
       preview.push({
@@ -124,11 +144,11 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
         nameInFile: group.name,
         match,
         employeeId,
-        employeeName: person ? fullName(person) : '',
+        employeeName: person ? fullName(person) : match === 'NEW' ? fullName(splitDeviceName(group.name)) : '',
         days: days.size,
         daysWithPunches: [...days.values()].filter(hasPunch).length,
       });
-      if (employeeId !== null && (match === 'LINKED' || match === 'CHOSEN')) {
+      if (employeeId !== null && (match === 'LINKED' || match === 'CHOSEN' || match === 'NEW')) {
         const twice = [...toSave].find(([, v]) => v.employeeId === employeeId);
         if (twice) problems.push(`AC-No. ${twice[0]} and ${acNo} are both linked to ${person ? fullName(person) : 'one person'}. Pick one.`);
         toSave.set(acNo, { employeeId, days });
@@ -195,10 +215,50 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
       people: toSave.size,
       days: fresh.length,
       newBiometricIds: Object.fromEntries(newLinks.map(([acNo, v]) => [acNo, v.employeeId])),
+      addedPeople: [...added],
     });
     return { ...result, saved: true, people: preview.map((p) => (p.match === 'CHOSEN' ? { ...p, match: 'LINKED' as const } : p)) };
   };
   return input.apply ? deps.lock.run(run) : run();
+}
+
+/**
+ * A person added from the biometric file, to be completed later under People: named as on the device, a
+ * placeholder email (they can't sign in until HR enters the real one), the ORD division, regular, no roles.
+ */
+function newPersonFromDevice(deps: Deps, db: Db, people: Employee[], acNo: string, deviceName: string): Employee {
+  const name = splitDeviceName(deviceName);
+  if (!name.firstName && !name.lastName) name.firstName = `AC-No. ${acNo}`;
+  const slug = (s: string) => s.normalize('NFD').replace(/[^A-Za-z]+/g, '').toLowerCase();
+  const taken = new Set(people.map((p) => p.email));
+  let email = `${[slug(name.firstName), slug(name.lastName)].filter(Boolean).join('.') || 'staff'}@placeholder.invalid`;
+  if (taken.has(email)) email = email.replace('@', `.${acNo.replace(/[^0-9A-Za-z]/g, '')}@`);
+  const divisions = [...loadDivisions(db).values()].filter((d) => d.isActive);
+  const division = divisions.find((d) => d.code === 'ORD') ?? divisions[0];
+  if (!division) throw new AppError('VALIDATION', 'Add a division under Setup before adding people.');
+  const at = nowIso(deps);
+  const e: Employee = {
+    employeeId: deps.uuid(),
+    email,
+    ...name,
+    divisionId: division.divisionId,
+    position: '',
+    salary: '',
+    employmentType: 'REGULAR',
+    soloParent: false,
+    workSchedule: 'STANDARD',
+    biometricId: '',
+    roles: [],
+    signatureFileId: '',
+    isActive: true,
+    removedAt: '',
+    removedBy: '',
+    createdAt: at,
+    updatedAt: at,
+    version: 1,
+  };
+  db.append('Employees', employeeRow(e));
+  return e;
 }
 
 /** The latest uploads, newest first. */
