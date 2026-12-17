@@ -4,7 +4,7 @@ import { WORK_SCHEDULES, type PersonSchedule } from '@shared/constants';
 import { addDays, formatInclusiveDates, formatLongDate } from '@shared/dates';
 import { mondayOf } from '@shared/schedule';
 import { api, errorText } from '../api/client';
-import { Loading, useLoad, useToast, DivisionTag } from '../components/ui';
+import { Loading, useLoad, useToast, DivisionTag, Modal, Field } from '../components/ui';
 import { useSession } from '../session';
 
 const SHORT: Record<PersonSchedule, string> = { STANDARD: 'Skeletal (8 h, Mon–Fri)', COMPRESSED: 'Compressed (10 h, Mon–Thu)' };
@@ -137,51 +137,33 @@ export function SchedulesPage() {
  */
 function OfficeHoursMemos({ week }: { week: string }) {
   const list = useLoad(() => api('api_listOfficeHours'));
-  const [dateFrom, setFrom] = useState('');
-  const [dateTo, setTo] = useState('');
-  const [memo, setMemo] = useState('');
+  const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
-  const run = async (call: () => Promise<OfficeHoursDto[]>) => {
+  const remove = async (entryId: string) => {
     try {
-      list.setData(await call());
+      list.setData(await api('api_removeOfficeHours', { entryId }));
       setErr('');
-      return true;
     } catch (e) {
       setErr(errorText(e));
-      return false;
     }
   };
   const friday = addDays(week, 4);
   const thisWeek = (list.data ?? []).filter((m) => m.dateFrom <= friday && m.dateTo >= week);
   return (
     <div className="card card-pad" style={{ marginBottom: 16 }}>
-      <h2 style={{ fontSize: '1rem', margin: '0 0 4px' }}>Office hours memos</h2>
-      <p className="small muted" style={{ marginBottom: 12 }}>
-        When Central Office issues a memo (for example on a holiday week), add its dates here: everyone works 8:00 AM to 5:00 PM, Monday to Friday, on
-        those dates, and late, undertime and leave days follow those hours. Fridays are working days even for compressed staff. Without a memo, skeletal
-        and compressed stay as set below.
-      </p>
-      {err && <div className="form-err">{err}</div>}
-      <form
-        className="filters"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (await run(() => api('api_saveOfficeHours', { dateFrom, dateTo: dateTo || dateFrom, memo }))) {
-            setFrom('');
-            setTo('');
-            setMemo('');
-          }
-        }}
-      >
-        <input type="date" value={dateFrom} onChange={(e) => setFrom(e.target.value)} aria-label="First day" required />
-        <input type="date" value={dateTo} min={dateFrom} onChange={(e) => setTo(e.target.value)} aria-label="Last day" />
-        <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Memo number or subject" aria-label="Memo" required />
-        <button className="btn primary" type="submit">
+      <div className="filters" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+        <h2 style={{ fontSize: '1rem', margin: 0 }}>Office hours memos</h2>
+        <button className="btn primary" onClick={() => setAdding(true)}>
           Add memo
         </button>
-      </form>
+      </div>
+      <p className="small muted" style={{ marginBottom: 12 }}>
+        When Central Office issues a memo (for example on a holiday week), add its dates here: everyone works 8:00 AM to 5:00 PM, Monday to Friday, on
+        those dates. Without a memo, skeletal and compressed stay as set below.
+      </p>
+      {err && <div className="form-err">{err}</div>}
       {list.data ? (
-        list.data.length > 0 && (
+        list.data.length > 0 ? (
           <table className="grid">
             <tbody>
               {list.data.map((m) => (
@@ -191,7 +173,7 @@ function OfficeHoursMemos({ week }: { week: string }) {
                     {m.memo} {thisWeek.includes(m) && <span className="badge-warn">This week</span>}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <button className="btn danger" onClick={() => void run(() => api('api_removeOfficeHours', { entryId: m.entryId }))}>
+                    <button className="btn danger" onClick={() => void remove(m.entryId)}>
                       Remove
                     </button>
                   </td>
@@ -199,11 +181,77 @@ function OfficeHoursMemos({ week }: { week: string }) {
               ))}
             </tbody>
           </table>
+        ) : (
+          <p className="small muted">No memos yet.</p>
         )
       ) : (
         <Loading error={list.error} />
       )}
+      {adding && (
+        <OfficeHoursForm
+          onClose={() => setAdding(false)}
+          onSaved={(rows) => {
+            list.setData(rows);
+            setErr('');
+            setAdding(false);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function OfficeHoursForm(props: { onClose: () => void; onSaved: (rows: OfficeHoursDto[]) => void }) {
+  const [dateFrom, setFrom] = useState('');
+  const [dateTo, setTo] = useState('');
+  const [memo, setMemo] = useState('');
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!dateFrom || !memo.trim()) {
+      setErr('Enter the first day and the memo number or subject.');
+      return;
+    }
+    setSaving(true);
+    try {
+      props.onSaved(await api('api_saveOfficeHours', { dateFrom, dateTo: dateTo || dateFrom, memo }));
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      narrow
+      title="Add office hours memo"
+      subtitle="Everyone works 8:00 AM to 5:00 PM, Monday to Friday, on these dates."
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="btn" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={saving} onClick={() => void save()}>
+            Save memo
+          </button>
+        </>
+      }
+    >
+      {err && <div className="form-err">{err}</div>}
+      <Field label="First day">
+        <input type="date" value={dateFrom} onChange={(e) => setFrom(e.target.value)} />
+      </Field>
+      <Field label="Last day" hint="Leave blank for a one-day memo. At most 31 days.">
+        <input type="date" value={dateTo} min={dateFrom} onChange={(e) => setTo(e.target.value)} />
+      </Field>
+      <Field label="Memo" hint="Memo number or subject.">
+        <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} />
+      </Field>
+      <p className="small muted">
+        Late, undertime and leave days follow 8:00 to 5:00 on these dates. Fridays are working days even for compressed staff. Noon punches work as usual.
+      </p>
+    </Modal>
   );
 }
 
