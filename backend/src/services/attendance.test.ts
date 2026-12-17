@@ -110,6 +110,14 @@ describe('attendance (GAS)', () => {
     const form = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', employeeId: deps.ids.staff }));
     expect(form.html).toContain('<td>7:00</td><td><b>12:01</b></td><td>12:40</td><td>4:05</td>');
     expect(form.html).toContain('RAMON S. MENDOZA');
+    expect(form.html).not.toContain('(Signature)');
+
+    // A compressed week's Friday prints COMPRESSED, not the weekday name.
+    const p = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.employeeId === deps.ids.staff)!;
+    ok(endpoints.api_saveEmployee(deps, { ...p, workSchedule: 'COMPRESSED' }));
+    const compressed = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', employeeId: deps.ids.staff })).html;
+    expect(compressed).toContain('<td class="note" colspan="4">COMPRESSED</td>');
+    expect(compressed).not.toContain('>FRIDAY<');
 
     as(deps, PEOPLE.staff);
     expect(err(endpoints.api_correctDay(deps, { employeeId: deps.ids.staff, date: '2026-11-26', amIn: '', amOut: '', pmIn: '', pmOut: '', reason: 'x' })).code).toBe('FORBIDDEN');
