@@ -119,7 +119,7 @@ export const endpoints: Endpoints = {
   }),
   api_bootstrap: authed('api_bootstrap', (deps) => {
     const ctx = apps.loadCtx(deps);
-    return { settings: ctx.settings, holidays: admin.listHolidays(deps), today: ctx.today };
+    return { settings: ctx.settings, holidays: admin.listHolidays(deps).filter((h) => !h.removed).map(({ date, name }) => ({ date, name })), today: ctx.today };
   }),
   api_myApplications: authed('api_myApplications', (deps, c) => apps.myApplications(deps, c)),
   api_fileLeave: authed('api_fileLeave', (deps, c, input) => {

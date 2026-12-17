@@ -12,7 +12,7 @@ import { leaveDays } from '@shared/schedule';
 import type { Deps } from '../platform/types';
 import { loadCtx } from './applications';
 import { requireRole, type Caller } from './auth';
-import { loadScheduleChanges, toApplication, type Employee } from './model';
+import { loadScheduleChanges, toApplication, type Employee, loadHolidays } from './model';
 
 const SHOWN = new Set(['PENDING', 'FOR_FILING', 'FORWARDED', 'APPROVED']);
 
@@ -24,7 +24,7 @@ export function leaveCalendar(deps: Deps, c: Caller, month: string): LeaveCalend
   const ctx = loadCtx(deps);
   const [y, m] = month.split('-').map(Number) as [number, number];
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const names = new Map(ctx.db.readAll('Holidays').map((h) => [h.date, h.name]));
+  const names = loadHolidays(ctx.db, `${month}-01` > ctx.today ? `${month}-01` : ctx.today);
   const days: LeaveCalendarDto['days'] = [];
   for (let d = 1; d <= last; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`;

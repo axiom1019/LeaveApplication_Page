@@ -28,8 +28,7 @@ import {
   type Employee,
   type FlowStep,
   type Oic,
-  type Signature,
-} from './model';
+  type Signature, loadHolidays } from './model';
 import { notifyApplicant, notifyHr, notifySigners } from './notify';
 
 /** Everything needed to work out who may act on an application, read once per request. */
@@ -53,7 +52,7 @@ export function loadCtx(deps: Deps): Ctx {
     divisions: loadDivisions(db),
     settings: readSettings(db),
     oics: db.readAll('OicAssignments').map(toOic).filter((o) => !o.deletedAt),
-    holidays: new Set(db.readAll('Holidays').map((h) => h.date)),
+    holidays: new Set(loadHolidays(db, manilaDate(deps.nowMs())).keys()),
     today: manilaDate(deps.nowMs()),
   };
 }

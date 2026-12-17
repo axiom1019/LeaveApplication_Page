@@ -4,6 +4,7 @@ import type { ScheduleChange } from './schedule';
 import type { z } from 'zod';
 import type * as S from './schemas';
 import type * as A from './attendance';
+import type { HolidayItem } from './holidays';
 
 export type ApiError = { code: ErrorCode; message: string; details?: unknown };
 export type ApiResult<T> = { ok: true; data: T; requestId: string } | { ok: false; error: ApiError; requestId: string };
@@ -378,9 +379,9 @@ export interface ApiContract {
   api_removeEmployee: [In<typeof S.removeEmployeeInput>, EmployeeDto];
   api_listDivisions: [Empty, DivisionDto[]];
   api_saveDivision: [In<typeof S.saveDivisionInput>, DivisionDto];
-  api_listHolidays: [Empty, { date: string; name: string }[]];
-  api_saveHoliday: [In<typeof S.saveHolidayInput>, { date: string; name: string }[]];
-  api_deleteHoliday: [In<typeof S.deleteHolidayInput>, { date: string; name: string }[]];
+  api_listHolidays: [Empty, HolidayItem[]];
+  api_saveHoliday: [In<typeof S.saveHolidayInput>, HolidayItem[]];
+  api_deleteHoliday: [In<typeof S.deleteHolidayInput>, HolidayItem[]];
   api_listOic: [Empty, OicDto[]];
   api_saveOic: [In<typeof S.saveOicInput>, OicDto[]];
   api_deleteOic: [In<typeof S.deleteOicInput>, OicDto[]];

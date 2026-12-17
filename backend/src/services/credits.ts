@@ -20,7 +20,7 @@ import type { Db, Deps } from '../platform/types';
 import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
 import { AppError } from './errors';
-import { fullName, readSettings, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee } from './model';
+import { fullName, readSettings, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee, loadHolidays } from './model';
 import { formatLongDate, manilaDate } from '@shared/dates';
 import { renderCocCertificate } from './cocCertificate';
 import { wasLate } from './attendance';
@@ -306,7 +306,7 @@ function cocList(deps: Deps, employeeId: string): CocDto[] {
 
 /** The COC a day's overtime earns, after the 2-hour minimum and the 40 and 120-hour caps. */
 function overtimeCoc(db: Db, emp: Employee, date: string, overtimeHours: number, t: string) {
-  const holidays = new Set(db.readAll('Holidays').map((h) => h.date));
+  const holidays = new Set(loadHolidays(db, date > t ? date : t).keys());
   const changes = loadScheduleChanges(db, emp.employeeId).get(emp.employeeId) ?? [];
   const rate = overtimeRate(date, holidays, emp.workSchedule, changes);
   const entries = cocEntries(db, emp.employeeId);

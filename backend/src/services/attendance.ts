@@ -42,7 +42,7 @@ import { requireRole, type Caller } from './auth';
 import { renderDtr } from './dtrForm';
 import { AppError } from './errors';
 import { dayTimesProblem } from '@shared/checks';
-import { employeeRow, fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Employee } from './model';
+import { employeeRow, fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Employee, loadHolidays } from './model';
 
 const nowIso = (deps: Deps) => new Date(deps.nowMs()).toISOString();
 const dayId = (employeeId: string, date: string) => `${employeeId}|${date}`;
@@ -328,7 +328,7 @@ function loadDtrData(db: Db, month: string): DtrData {
   return {
     people: loadEmployees(db),
     divisions: loadDivisions(db),
-    holidays: new Map(db.readAll('Holidays').map((h) => [h.date, h.name])),
+    holidays: loadHolidays(db, `${month}-01`),
     changes: loadScheduleChanges(db),
     days: new Map(db.readAll('AttendanceDays').filter((r) => r.date.startsWith(month)).map((r) => [r.day_id, r])),
     marks: db.readAll('TravelMarks').filter((r) => !r.deleted_at),
