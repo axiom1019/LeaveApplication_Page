@@ -14,7 +14,7 @@ export function doGet(): GoogleAppsScript.HTML.HtmlOutput {
     .setTitle(`${APP_NAME} | DHSUD Region 10`)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     // DHSUD seal from the landing page, in place of the Apps Script icon.
-    .setFaviconUrl('https://landingpagedhsud.vercel.app/assets/favicon-32.png')
+    .setFaviconUrl('https://dhsudr10.axiomaip.com/assets/favicon-32.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
