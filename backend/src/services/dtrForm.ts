@@ -131,7 +131,9 @@ function copy(view: DtrView): string {
   const days = view.half ? dtr.days.filter((d) => inHalf(d.date, view.half!)) : dtr.days;
   const byDay = new Map(days.map((d) => [Number(d.date.slice(8)), d]));
   const rows = Array.from({ length: 31 }, (_, i) => dayRow(i + 1, byDay.get(i + 1))).join('');
-  const total = days.reduce((n, d) => n + d.lateMinutes + d.undertimeMinutes, 0);
+  const total = view.half
+    ? days.reduce((n, d) => n + d.lateMinutes + d.undertimeMinutes, 0)
+    : dtr.totals.lateMinutes + dtr.totals.undertimeMinutes;
   const period = view.half
     ? `For the period <span class="ln">${esc(MONTH_NAMES[mon - 1] ?? '')} ${esc(halfLabel(dtr.month, view.half))}, ${year}</span>`
     : `For the month of <span class="ln">${esc(MONTH_NAMES[mon - 1] ?? '')} ${year}</span>`;
