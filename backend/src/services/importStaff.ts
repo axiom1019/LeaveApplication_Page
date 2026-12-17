@@ -7,6 +7,8 @@
  */
 import type { ImportRowResult, ImportStaffRow } from '@shared/api';
 import { isValidIsoDate } from '@shared/dates';
+import { COC_RULES } from '@shared/cocRules';
+import { asOfProblem, parseAmount } from '@shared/checks';
 import type { Deps } from '../platform/types';
 import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
@@ -14,11 +16,11 @@ import { employeeRow, loadDivisions, toEmployee, type Division, type Employee } 
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const num = (v: string | undefined) => {
-  if (v === undefined || v.trim() === '') return undefined;
-  const n = Number(v.replace(/[^0-9.\-]/g, ''));
-  return Number.isFinite(n) ? n : NaN;
+  const n = parseAmount(v);
+  return n === null ? NaN : n;
 };
 const yes = (v: string | undefined) => /^(y|yes|true|1|x|✓)$/i.test((v ?? '').trim());
+const no = (v: string | undefined) => /^(n|no|false|0)$/i.test((v ?? '').trim());
 
 /** Excel dates come as "2026-10-31", "10/31/2026" or "October 31, 2026". */
 export function toIsoDate(v: string | undefined): string {
@@ -85,6 +87,12 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
       if (hasBalance && cos) problems.push('COS staff have no VL/SL balance');
       if (hasBalance && !asOf) problems.push('VL/SL balance needs an "as of" date');
       if (asOf === 'invalid') problems.push(`"as of" date "${r.asOf}" is not a date`);
+      else if (asOf) {
+        const bad = asOfProblem(asOf, today.slice(0, 10));
+        if (bad) problems.push(bad);
+      }
+      if ((coc ?? 0) > COC_RULES.balanceCapHours) problems.push(`COC hours is over the ${COC_RULES.balanceCapHours}-hour limit`);
+      if ((r.soloParent ?? '').trim() && !yes(r.soloParent) && !no(r.soloParent)) problems.push(`solo parent "${r.soloParent}" should be yes or no`);
       const schedule = (r.schedule ?? '').trim().toLowerCase();
       if (schedule && !schedule.startsWith('comp') && !schedule.startsWith('skel') && !schedule.startsWith('reg') && !schedule.startsWith('stan')) {
         problems.push(`unknown schedule "${r.schedule}" (use compressed or skeletal)`);

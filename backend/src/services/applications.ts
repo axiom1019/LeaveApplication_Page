@@ -516,6 +516,29 @@ function advance(ctx: Ctx, app: Application): void {
 }
 
 function writeSignature(ctx: Ctx, app: Application, step: FlowStep, signer: Eligible | { employee: Employee | null; title: string }, method: 'PAPER' | 'ESIGN', input: Omit<SignInput, 'method'>, recordedBy: string): Signature {
+  if (step.section === '7C') {
+    // Days with and without pay can't add up to more than the days applied for.
+    const n = (v: string | undefined) => Number((v ?? '').replace(/,/g, '')) || 0;
+    const total = n(input.daysWithPay) + n(input.daysWithoutPay);
+    if (total > app.workingDays + 1e-9) {
+      const msg = `Days with and without pay add up to ${total}, but the application is for ${app.workingDays} working day${app.workingDays === 1 ? '' : 's'}.`;
+      throw new AppError('VALIDATION', msg, { fields: { daysWithPay: msg } });
+    }
+  }
+  if (step.section === '7A' && input.credits) {
+    // Balance = total earned less this application, when all three are typed.
+    const n = (v: string | undefined) => (v ? Number(v.replace(/,/g, '')) : null);
+    for (const [label, earned, less, balance] of [
+      ['Vacation leave', input.credits.vlEarned, input.credits.vlLess, input.credits.vlBalance],
+      ['Sick leave', input.credits.slEarned, input.credits.slLess, input.credits.slBalance],
+    ] as const) {
+      const [e, l, b] = [n(earned), n(less), n(balance)];
+      if (e !== null && l !== null && b !== null && Math.abs(e - l - b) > 0.0005) {
+        const msg = `${label}: ${e} less ${l} is ${Math.round((e - l) * 1000) / 1000}, not ${b}.`;
+        throw new AppError('VALIDATION', msg);
+      }
+    }
+  }
   const sig: Signature = {
     signatureId: ctx.deps.uuid(),
     applicationId: app.applicationId,

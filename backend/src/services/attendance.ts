@@ -40,6 +40,7 @@ import { audit } from './audit';
 import { requireRole, type Caller } from './auth';
 import { renderDtr } from './dtrForm';
 import { AppError } from './errors';
+import { dayTimesProblem } from '@shared/checks';
 import { employeeRow, fullName, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Employee } from './model';
 
 const nowIso = (deps: Deps) => new Date(deps.nowMs()).toISOString();
@@ -82,7 +83,9 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
     const byBiometric = new Map(people.filter((p) => p.biometricId !== '').map((p) => [p.biometricId, p]));
 
     const groups = new Map<string, { name: string; rows: UploadRow[] }>();
-    for (const row of input.rows) {
+    const todayIso = manilaDate(deps.nowMs());
+    const future = input.rows.filter((r) => r.date > todayIso).length;
+    for (const row of input.rows.filter((r) => r.date <= todayIso)) {
       const group = groups.get(row.acNo) ?? { name: row.name, rows: [] };
       group.rows.push(row);
       groups.set(row.acNo, group);
@@ -94,6 +97,7 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
     );
 
     const problems: string[] = [];
+    if (future) problems.push(`${future} row(s) dated after today were left out (check the device's date).`);
     const preview: BiometricPersonPreview[] = [];
     const toSave = new Map<string, { employeeId: string; days: Map<string, DayPunches> }>();
     for (const [acNo, group] of [...groups].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b))) {
@@ -435,6 +439,9 @@ export function correctDay(deps: Deps, c: Caller, input: CorrectDayInput): { ok:
   return deps.lock.run(() => {
     const db = deps.db.get();
     if (!db.findOne('Employees', 'employee_id', input.employeeId)) throw new AppError('NOT_FOUND', 'Employee not found.');
+    if (input.date > manilaDate(deps.nowMs())) throw new AppError('VALIDATION', 'That day has not come yet.');
+    const badTimes = dayTimesProblem(input);
+    if (badTimes) throw new AppError('VALIDATION', badTimes);
     const id = dayId(input.employeeId, input.date);
     const before = db.findOne('AttendanceDays', 'day_id', id);
     const fields: Record<PunchField, keyof RowOf<'AttendanceDays'>> = { amIn: 'am_in', amOut: 'am_out', pmIn: 'pm_in', pmOut: 'pm_out' };

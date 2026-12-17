@@ -12,6 +12,7 @@
  * available, so nobody files the same days twice.
  */
 import { refuseDoubleSave } from './duplicates';
+import { asOfProblem, MAX_OVERTIME_HOURS_PER_DAY } from '@shared/checks';
 import type { CocCertificateDto, CocCertificateUse, CocDto, CreditLine, CreditsDto } from '@shared/api';
 import { COC_RULES, cocExpiresOn, cocFromOvertime, cocLapsedOn, monthEnd, overtimeRate } from '@shared/cocRules';
 import { CREDIT_RULES } from '@shared/leaveTypes';
@@ -249,6 +250,8 @@ export function saveCredits(deps: Deps, c: Caller, input: { employeeId: string; 
   deps.lock.run(() => {
     const db = deps.db.get();
     if (!db.findOne('Employees', 'employee_id', input.employeeId)) throw new AppError('NOT_FOUND', 'Employee not found.');
+    const badAsOf = asOfProblem(input.asOf, today(deps));
+    if (badAsOf) throw new AppError('VALIDATION', badAsOf, { fields: { asOf: badAsOf } });
     const row = { employee_id: input.employeeId, as_of: input.asOf, vl_balance: String(input.vlBalance), sl_balance: String(input.slBalance), updated_by: c.employee.employeeId, updated_at: new Date(deps.nowMs()).toISOString() };
     if (db.findOne('LeaveCredits', 'employee_id', input.employeeId)) db.replace('LeaveCredits', input.employeeId, row);
     else db.append('LeaveCredits', row);
@@ -322,6 +325,16 @@ export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earn
     let hours = deduct ? -input.hours : input.hours;
     let overtime: { overtimeHours: number; rate: number; note: string } | null = null;
     if (input.kind === 'OVERTIME') {
+      const sameDay = db
+        .readAll('CocEntries')
+        .filter((r) => !r.deleted_at && r.employee_id === input.employeeId && r.earned_on === input.earnedOn && r.overtime_hours)
+        .reduce((sum, r) => sum + Number(r.overtime_hours), 0);
+      if (sameDay + input.hours > MAX_OVERTIME_HOURS_PER_DAY) {
+        const msg = sameDay
+          ? `Overtime on one day can't be more than ${MAX_OVERTIME_HOURS_PER_DAY} hours. ${sameDay} hours are already recorded for that day.`
+          : `Overtime on one day can't be more than ${MAX_OVERTIME_HOURS_PER_DAY} hours.`;
+        throw new AppError('VALIDATION', msg, { fields: { hours: msg } });
+      }
       // Office rule (Ace, 2026-12-16): someone late that day earns no COC or overtime for it.
       if (wasLate(db, input.employeeId, input.earnedOn)) {
         const msg = 'The DTR shows this person was late that day, so the day earns no COC (office rule).';
@@ -373,6 +386,19 @@ export function deleteCoc(deps: Deps, c: Caller, entryId: string): CocDto[] {
     const r = db.findOne('CocEntries', 'entry_id', entryId);
     if (!r || r.deleted_at) throw new AppError('NOT_FOUND', 'COC entry not found.');
     db.replace('CocEntries', entryId, { ...r, deleted_at: new Date(deps.nowMs()).toISOString() });
+    if (Number(r.hours) > 0) {
+      // Removing hours that filed or approved CTO already uses would leave a negative CTO balance.
+      const e = db.findOne('Employees', 'employee_id', r.employee_id);
+      const cto = e ? creditsFor(db, toEmployee(e), loadDivisions(db), today(deps)).lines.find((l) => l.code === 'CTO') : undefined;
+      if (cto && cto.available < -1e-9) {
+        db.replace('CocEntries', entryId, r);
+        const short = round(-cto.available * CREDIT_RULES.hoursPerDay);
+        throw new AppError(
+          'CONFLICT',
+          `These COC hours are already used by CTO that was filed or approved (${short} hours would be missing). Cancel or disapprove that CTO first, or deduct the hours instead.`,
+        );
+      }
+    }
     audit(deps, c.employee.employeeId, c.email, 'DELETE_COC', r.employee_id, { entryId, earnedOn: r.earned_on, hours: r.hours, reference: r.reference });
     return r.employee_id;
   });

@@ -4,6 +4,12 @@ import { isValidIsoDate } from './dates';
 import { LEAVE_TYPE_CODES } from './leaveTypes';
 
 const text = (max: number) => z.string().trim().max(max);
+/** A number of days typed on the form: blank, or like 12.5 (commas allowed). */
+const amount = z
+  .string()
+  .trim()
+  .max(20)
+  .refine((v) => v === '' || (/^\d+(\.\d+)?$/.test(v.replace(/,/g, '')) && Number(v.replace(/,/g, '')) <= 9999), 'Use a number of days, like 12.5');
 const isoDate = z.string().refine(isValidIsoDate, 'Use a valid date');
 const id = z.string().trim().min(1).max(64);
 const email = z
@@ -66,12 +72,12 @@ export const cancelInput = z.object({ applicationId: id, reason: text(300).optio
 
 export const creditsCert = z.object({
   asOf: z.union([isoDate, z.literal('')]).optional(),
-  vlEarned: text(20).optional(),
-  vlLess: text(20).optional(),
-  vlBalance: text(20).optional(),
-  slEarned: text(20).optional(),
-  slLess: text(20).optional(),
-  slBalance: text(20).optional(),
+  vlEarned: amount.optional(),
+  vlLess: amount.optional(),
+  vlBalance: amount.optional(),
+  slEarned: amount.optional(),
+  slLess: amount.optional(),
+  slBalance: amount.optional(),
 });
 
 export const signInput = z.object({
@@ -82,8 +88,8 @@ export const signInput = z.object({
   decision: z.enum(['CERTIFIED', 'FOR_APPROVAL', 'FOR_DISAPPROVAL', 'APPROVED', 'DISAPPROVED']),
   reason: text(300).optional(),
   credits: creditsCert.optional(),
-  daysWithPay: text(20).optional(),
-  daysWithoutPay: text(20).optional(),
+  daysWithPay: amount.optional(),
+  daysWithoutPay: amount.optional(),
   othersSpecify: text(120).optional(),
 });
 export type SignInput = z.infer<typeof signInput>;

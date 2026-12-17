@@ -103,8 +103,13 @@ export const onBusyChange = (fn: (n: number) => void) => {
 };
 /** Calls that change something; while one runs, the page shows "Saving…". */
 const SAVES = /^api_(save|delete|add|remove|file|sign|record|withdraw|cancel|import|correct|send|upload(Signature|Attendance))/;
+let lastSaving = 0;
 const tell = () => {
   const n = [...inFlight.keys()].filter((k) => SAVES.test(k.slice(0, k.indexOf(':')))).length;
+  // Only when the number of saves changes: pages start loading while they render, and telling the
+  // app then would update it in the middle of a render.
+  if (n === lastSaving) return;
+  lastSaving = n;
   busyListeners.forEach((fn) => fn(n));
 };
 

@@ -56,17 +56,19 @@ describe('COC from overtime', () => {
     expect(on(ok(overtime(deps, deps.ids.staff, '2026-11-28', 4)), '2026-11-28').hours).toBe(6);
     expect(on(ok(overtime(deps, deps.ids.staff, '2026-11-30', 2)), '2026-11-30').hours).toBe(3);
     expect(err(overtime(deps, deps.ids.staff, '2026-11-25', 1.5)).message).toContain('under 2 hours');
-    const capped = on(ok(overtime(deps, deps.ids.staff, '2026-11-26', 40)), '2026-11-26');
-    expect(capped.hours).toBe(28);
+    ok(overtime(deps, deps.ids.staff, '2026-11-26', 10));
+    ok(overtime(deps, deps.ids.staff, '2026-11-27', 10));
+    const capped = on(ok(overtime(deps, deps.ids.staff, '2026-11-23', 10)), '2026-11-23');
+    expect(capped.hours).toBe(8);
     expect(capped.note).toContain('at most 40 hours');
-    expect(err(overtime(deps, deps.ids.staff, '2026-11-27', 3)).message).toContain('at most 40 hours');
+    expect(err(overtime(deps, deps.ids.staff, '2026-11-20', 3)).message).toContain('at most 40 hours');
   });
 
   it('never lets the balance go over 120 hours', () => {
     const deps = seededDeps();
     deps.setActiveEmail(PEOPLE.hr);
     ok(endpoints.api_saveCoc(deps, { employeeId: deps.ids.staff, earnedOn: '2026-10-01', hours: 110, reference: 'Balance', kind: 'EARNED' }));
-    const capped = on(ok(overtime(deps, deps.ids.staff, '2026-11-24', 20)), '2026-11-24');
+    const capped = on(ok(overtime(deps, deps.ids.staff, '2026-11-24', 12)), '2026-11-24');
     expect(capped.hours).toBe(10);
     expect(capped.note).toContain('may not go over 120');
     expect(err(endpoints.api_saveCoc(deps, { employeeId: deps.ids.staff, earnedOn: '2026-11-25', hours: 1, reference: 'Fix', kind: 'EARNED' })).message).toContain('over 120');
@@ -76,7 +78,7 @@ describe('COC from overtime', () => {
 describe('CTO availment and the Certificate of COC Earned', () => {
   it('allows at most 5 days, and lists the CTO on the back of the month certificate', () => {
     const deps = seededDeps();
-    ok(overtime(deps, deps.ids.staff, '2026-11-23', 40));
+    for (const day of ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']) ok(overtime(deps, deps.ids.staff, day, 10));
     deps.setActiveEmail(PEOPLE.staff);
     const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'];
     const fileCto = (dates: string[], hours: number) =>
@@ -95,7 +97,7 @@ describe('CTO availment and the Certificate of COC Earned', () => {
     const [nov] = ok(endpoints.api_myCocCertificates(deps, {}));
     expect(nov).toMatchObject({ month: '2026-11', hours: 40, dateIssued: '2026-11-30', issued: true, validUntil: '2027-12-31', remainingHours: 32 });
     expect(nov!.uses).toEqual([{ date: '2026-12-07', reference: app.applicationId, usedHours: 8, remainingHours: 32 }]);
-    expect(ok(endpoints.api_myCoc(deps, {}))[0]!.remainingHours).toBe(32);
+    expect(ok(endpoints.api_myCoc(deps, {})).reduce((sum, x) => sum + x.remainingHours, 0)).toBe(32);
     const html = ok(endpoints.api_cocCertificateHtml(deps, { employeeId: deps.ids.staff, month: '2026-11' })).html;
     expect(html).toContain('Certificate of COC Earned');
     expect(html).toContain('RAMON S. MENDOZA');

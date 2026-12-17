@@ -32,12 +32,25 @@ const tokenOf = (input: unknown): string | undefined => {
 /** Set by the browser after Sign out: don't sign the person back in from their Google account. */
 const skipGoogleOf = (input: unknown): boolean => (input as { signedOut?: unknown } | null)?.signedOut === true;
 
+/** Zod's built-in messages ("Too big: expected number to be <=400") in plain words. */
+function plainMessage(i: z.core.$ZodIssue): string {
+  const v = (i as { maximum?: unknown; minimum?: unknown }).maximum ?? (i as { minimum?: unknown }).minimum;
+  const n = typeof v === 'bigint' ? Number(v) : (v as number | undefined);
+  const kind = (i as { origin?: string }).origin;
+  if (i.code === 'too_big' && kind === 'number') return `Must be ${n} or less.`;
+  if (i.code === 'too_small' && kind === 'number') return `Must be ${n} or more.`;
+  if (i.code === 'too_big' && kind === 'string') return `Too long: use at most ${n} characters.`;
+  if (i.code === 'too_small' && kind === 'string') return n === 1 ? 'This is required.' : `Too short: use at least ${n} characters.`;
+  if (i.code === 'invalid_type') return 'This is required or has the wrong kind of value.';
+  return i.message;
+}
+
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const { token: _t, signedOut: _s, ...rest } = (input ?? {}) as Record<string, unknown>;
   const r = schema.safeParse(rest);
   if (!r.success) {
     const fields: Record<string, string> = {};
-    for (const i of r.error.issues) fields[i.path.join('.') || '_'] ??= i.message;
+    for (const i of r.error.issues) fields[i.path.join('.') || '_'] ??= plainMessage(i);
     throw new AppError('VALIDATION', Object.values(fields)[0] ?? 'Check the form and try again.', { fields });
   }
   return r.data;

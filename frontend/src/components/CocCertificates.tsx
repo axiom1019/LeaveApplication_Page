@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { CocCertificateDto } from '@shared/api';
-import { formatLongDate } from '@shared/dates';
+import { formatLongDate, manilaDate } from '@shared/dates';
 import { api, errorText } from '../api/client';
 import { printHtml } from './print';
 import { Loading, useLoad } from './ui';
@@ -30,6 +30,8 @@ export function CocCertificates(props: { employeeId: string; mine?: boolean; rel
       setErr(errorText(x));
     }
   };
+  // COC left after the Valid Until date is forfeited, so a lapsed certificate has no hours left.
+  const lapsed = (validUntil: string) => manilaDate(Date.now()) > validUntil;
   return (
     <>
       <div className="section-title">Certificates of COC Earned</div>
@@ -55,9 +57,9 @@ export function CocCertificates(props: { employeeId: string; mine?: boolean; rel
                   <tr key={x.month}>
                     <td className="small">{monthName(x.month)}</td>
                     <td className="num">{x.hours}</td>
-                    <td className="num">{x.remainingHours}</td>
+                    <td className="num">{lapsed(x.validUntil) ? 0 : x.remainingHours}</td>
                     <td className="small">{formatLongDate(x.validUntil)}</td>
-                    <td className="small">{x.issued ? 'Issued' : 'Month not over yet'}</td>
+                    <td className="small">{lapsed(x.validUntil) ? 'Lapsed' : x.issued ? 'Issued' : 'Month not over yet'}</td>
                     <td>
                       <button className="btn" onClick={() => print(x.month)}>
                         Print
