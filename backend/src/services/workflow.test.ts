@@ -299,7 +299,7 @@ describe('signatories', () => {
     expect(signed.steps[2]!.signature?.signerTitle).toBe('OIC, Regional Director');
   });
 
-  it('moves an application filed before the OIC was named to the OIC, and back to the RD after', () => {
+  it('gives leave filed in the OIC term to the OIC, even if named later and after the term ends', () => {
     const deps = seededDeps({ nowMs: Date.UTC(2026, 11, 16, 1) }); // Dec 16, 9 AM Manila
     const { applicationId } = fileAs(deps, PEOPLE.staff, vacation(['2026-12-21', '2026-12-22']));
     ok(signAs(deps, PEOPLE.chief, applicationId, 'FOR_APPROVAL'));
@@ -320,8 +320,23 @@ describe('signatories', () => {
     expect(err(endpoints.api_getApplication(deps, { applicationId })).code).toBe('NOT_FOUND');
     as(deps, PEOPLE.oic);
     expect(ok(endpoints.api_inbox(deps, {})).map((a) => a.applicationId)).toContain(applicationId);
-    deps.advance(2 * 24 * 3600 * 1000); // Dec 18: the OIC's dates are over
+    deps.advance(2 * 24 * 3600 * 1000); // Dec 18: the term is over, but it was filed in it
     as(deps, PEOPLE.staff);
+    expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Lim');
+  });
+
+  it('gives leave filed before the OIC term to the OIC during the term, and back to the RD after', () => {
+    const deps = seededDeps({ nowMs: Date.UTC(2026, 11, 10, 1) }); // Dec 10
+    const { applicationId } = fileAs(deps, PEOPLE.staff, vacation(['2026-12-21']));
+    ok(signAs(deps, PEOPLE.chief, applicationId, 'FOR_APPROVAL'));
+    ok(signAs(deps, PEOPLE.ao, applicationId, 'CERTIFIED'));
+    as(deps, PEOPLE.rd);
+    ok(endpoints.api_saveOic(deps, { employeeId: deps.ids.oic, startDate: '2026-12-14', endDate: '2026-12-17' }));
+    as(deps, PEOPLE.staff);
+    expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Mendoza');
+    deps.advance(5 * 24 * 3600 * 1000); // Dec 15: in the term
+    expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Lim');
+    deps.advance(3 * 24 * 3600 * 1000); // Dec 18: after the term
     expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Mendoza');
   });
 
