@@ -154,7 +154,7 @@ function OfficeHoursMemos({ week }: { week: string }) {
       <div className="filters" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
         <h2 style={{ fontSize: '1rem', margin: 0 }}>Office hours memos</h2>
         <button className="btn primary" onClick={() => setAdding(true)}>
-          Add memo
+          Change Holiday Schedule
         </button>
       </div>
       <p className="small muted" style={{ marginBottom: 12 }}>
