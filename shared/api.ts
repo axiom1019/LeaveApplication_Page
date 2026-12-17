@@ -155,6 +155,17 @@ export interface LeaveCalendarDto {
   applications: Record<string, Pick<ApplicationSummary, 'applicationId' | 'leaveType' | 'leaveTypeLabel' | 'inclusiveDates' | 'workingDays' | 'status' | 'statusLabel' | 'filedOn'>>;
 }
 
+export interface CreditsLeftRow {
+  label: string;
+  unit: 'days' | 'hours';
+  /** Left before this application (other pending applications already taken off). */
+  before: number;
+  thisApplication: number;
+  after: number;
+  /** Set when there is no balance on record, so the numbers mean nothing. */
+  note: string;
+}
+
 export interface ApplicationDetail extends ApplicationSummary {
   version: number;
   office: string;
@@ -172,6 +183,8 @@ export interface ApplicationDetail extends ApplicationSummary {
   cancelReason: string;
   /** Prefill for 7.A when leave credits are tracked in the app. */
   creditsPrefill: z.infer<typeof S.creditsCert> | null;
+  /** What the applicant has left of the credits this leave uses, so signatories can see it. */
+  creditsLeft: CreditsLeftRow[];
   can: {
     cancel: boolean;
     /** The caller can sign the current step themselves. */

@@ -197,6 +197,28 @@ export function ApplicationModal(props: { applicationId: string; onClose: () => 
                   {app.workingDays} working day{app.workingDays === 1 ? '' : 's'}
                 </div>
               </dd>
+              {app.creditsLeft.length > 0 && (
+                <>
+                  <dt>Credits left</dt>
+                  <dd>
+                    {app.creditsLeft.map((r) => (
+                      <div key={r.label}>
+                        {r.note ? (
+                          <span>
+                            {r.label}: <span className="muted">{r.note}</span>
+                          </span>
+                        ) : (
+                          <span>
+                            {r.label}: <strong>{r.before}</strong> {r.unit} left · this application {r.thisApplication} · after{' '}
+                            <strong style={r.after < 0 ? { color: 'var(--danger)' } : undefined}>{r.after}</strong>
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    <div className="small muted">Other pending applications are already taken off.</div>
+                  </dd>
+                </>
+              )}
               <dt>6.D Commutation</dt>
               <dd>{app.commutation === 'REQUESTED' ? 'Requested' : 'Not requested'}</dd>
               {app.hrRemarks && (
