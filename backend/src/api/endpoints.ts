@@ -177,7 +177,12 @@ export const endpoints: Endpoints = {
   }),
   api_deleteHoliday: authed('api_deleteHoliday', (deps, c, input) => admin.deleteHoliday(deps, c, parse(S.deleteHolidayInput, input).date)),
   api_listOic: authed('api_listOic', (deps, c) => admin.listOic(deps, c)),
-  api_saveOic: authed('api_saveOic', (deps, c, input) => admin.saveOic(deps, c, parse(S.saveOicInput, input))),
+  api_saveOic: authed('api_saveOic', (deps, c, input) => {
+    const oic = parse(S.saveOicInput, input);
+    const saved = admin.saveOic(deps, c, oic);
+    apps.notifyOicOfWaiting(deps, oic.employeeId);
+    return saved;
+  }),
   api_deleteOic: authed('api_deleteOic', (deps, c, input) => admin.deleteOic(deps, c, parse(S.deleteOicInput, input).assignmentId)),
   api_getSettings: authed('api_getSettings', (deps, c) => admin.getSettings(deps, c)),
   api_saveSettings: authed('api_saveSettings', (deps, c, input) => admin.saveSettings(deps, c, parse(S.settingsInput, input))),

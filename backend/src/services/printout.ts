@@ -25,8 +25,8 @@ export function form6Html(ctx: Ctx, app: Application, sigs: Map<number, Signatur
       title = sig.signerTitle;
       if (sig.method === 'ESIGN' && signer?.signatureFileId) imageBase64 = ctx.deps.files.readBase64(signer.signatureFileId);
     } else {
-      // Print the expected signatory's name when there is exactly one (the OIC is not pre-printed).
-      const list = eligibleSigners(ctx, app, step).filter((x) => !x.oic);
+      // Print the expected signatory's name when there is exactly one (the OIC while one is assigned for today).
+      const list = eligibleSigners(ctx, app, step);
       if (list.length === 1 && list[0]) {
         name = fullName(list[0].employee);
         title = list[0].title;
