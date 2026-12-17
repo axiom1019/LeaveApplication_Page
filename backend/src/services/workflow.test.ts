@@ -299,6 +299,50 @@ describe('signatories', () => {
     expect(signed.steps[2]!.signature?.signerTitle).toBe('OIC, Regional Director');
   });
 
+  it('moves an application filed before the OIC was named to the OIC, and back to the RD after', () => {
+    const deps = seededDeps({ nowMs: Date.UTC(2026, 11, 16, 1) }); // Dec 16, 9 AM Manila
+    const { applicationId } = fileAs(deps, PEOPLE.staff, vacation(['2026-12-21', '2026-12-22']));
+    ok(signAs(deps, PEOPLE.chief, applicationId, 'FOR_APPROVAL'));
+    ok(signAs(deps, PEOPLE.ao, applicationId, 'CERTIFIED'));
+    as(deps, PEOPLE.staff);
+    expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Mendoza');
+    as(deps, PEOPLE.rd);
+    const sent = deps.sent.length;
+    ok(endpoints.api_saveOic(deps, { employeeId: deps.ids.oic, startDate: '2026-12-14', endDate: '2026-12-17' }));
+    expect(deps.sent.slice(sent).map((m) => m.to)).toEqual([PEOPLE.oic]);
+    as(deps, PEOPLE.staff);
+    const now = ok(endpoints.api_getApplication(deps, { applicationId }));
+    expect(now.waitingFor).toContain('Lim');
+    expect(now.waitingFor).not.toContain('Mendoza');
+    expect(ok(endpoints.api_formHtml(deps, { applicationId })).html).toContain('OIC, Regional Director');
+    as(deps, PEOPLE.rd);
+    expect(ok(endpoints.api_inbox(deps, {})).map((a) => a.applicationId)).not.toContain(applicationId);
+    expect(err(endpoints.api_getApplication(deps, { applicationId })).code).toBe('NOT_FOUND');
+    as(deps, PEOPLE.oic);
+    expect(ok(endpoints.api_inbox(deps, {})).map((a) => a.applicationId)).toContain(applicationId);
+    deps.advance(2 * 24 * 3600 * 1000); // Dec 18: the OIC's dates are over
+    as(deps, PEOPLE.staff);
+    expect(ok(endpoints.api_getApplication(deps, { applicationId })).waitingFor).toContain('Mendoza');
+  });
+
+  it("lets the RD sign the OIC's own application during the OIC's dates", () => {
+    const deps = seededDeps({ nowMs: Date.UTC(2026, 11, 16, 1) });
+    as(deps, PEOPLE.rd);
+    ok(endpoints.api_saveOic(deps, { employeeId: deps.ids.oic, startDate: '2026-12-14', endDate: '2026-12-17' }));
+    const { applicationId } = fileAs(deps, PEOPLE.oic, vacation(['2026-12-21']));
+    for (let i = 0; i < 5; i++) {
+      as(deps, PEOPLE.oic);
+      const app = ok(endpoints.api_getApplication(deps, { applicationId }));
+      if (app.waitingFor.startsWith('Regional Director')) break;
+      as(deps, PEOPLE.hr);
+      const decision = app.waitingFor.startsWith('Division Chief') ? 'FOR_APPROVAL' : 'CERTIFIED';
+      ok(endpoints.api_recordPaperSignature(deps, { applicationId, version: app.version, decision, signerEmployeeId: deps.ids.ao } as never));
+    }
+    as(deps, PEOPLE.oic);
+    const app = ok(endpoints.api_getApplication(deps, { applicationId }));
+    expect(app.waitingFor).toBe('Regional Director (Ramon S. Mendoza)');
+  });
+
   it('e-signs only when switched on and a specimen signature is on file, and adds the record page', () => {
     const deps = seededDeps();
     const { applicationId } = fileAs(deps, PEOPLE.staff);

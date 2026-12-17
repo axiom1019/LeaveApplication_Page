@@ -77,7 +77,7 @@ export function oicOn(ctx: Ctx, date: string): Oic[] {
  * People who may sign this step today. The applicant can never sign their own application.
  * Division Chief: the chief set on the applicant's division.
  * Supervising AO: anyone with that role.
- * Regional Director: anyone with that role, plus the OIC assigned for today.
+ * Regional Director: the OIC assigned for today if there is one, otherwise anyone with that role.
  */
 export function eligibleSigners(ctx: Ctx, app: Application, step: FlowStep): Eligible[] {
   const active = (id: string) => {
@@ -93,10 +93,17 @@ export function eligibleSigners(ctx: Ctx, app: Application, step: FlowStep): Eli
   } else if (step.signatory === 'CAO') {
     for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('CAO')) out.push({ employee: e, title: e.position || ROLE_LABELS.CAO });
   } else {
-    for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('REGIONAL_DIRECTOR')) out.push({ employee: e, title: e.position || ROLE_LABELS.REGIONAL_DIRECTOR });
+    // While an OIC is assigned for today, the OIC signs in the Regional Director's place, also on applications
+    // filed before the OIC was named. The RD signs again once the OIC's dates are over (or the OIC is removed),
+    // and when the OIC is the applicant.
     for (const o of oicOn(ctx, ctx.today)) {
       const e = active(o.employeeId);
-      if (e && !out.some((x) => x.employee.employeeId === e.employeeId)) out.push({ employee: e, title: `OIC, ${ROLE_LABELS.REGIONAL_DIRECTOR}`, oic: true });
+      if (e && e.employeeId !== app.applicantId && !out.some((x) => x.employee.employeeId === e.employeeId)) {
+        out.push({ employee: e, title: `OIC, ${ROLE_LABELS.REGIONAL_DIRECTOR}`, oic: true });
+      }
+    }
+    if (!out.length) {
+      for (const e of ctx.employees.values()) if (e.isActive && e.roles.includes('REGIONAL_DIRECTOR')) out.push({ employee: e, title: e.position || ROLE_LABELS.REGIONAL_DIRECTOR });
     }
   }
   return out.filter((x) => x.employee.employeeId !== app.applicantId);
@@ -751,4 +758,20 @@ export function recordCentralOffice(deps: Deps, c: Caller, input: { applicationI
     audit(deps, c.employee.employeeId, c.email, 'CENTRAL_OFFICE_DECISION', app.applicationId, { status: app.status, remarks: input.remarks });
     notifyApplicant(deps, app, ctx.employees.get(app.applicantId), '');
   });
+}
+
+/**
+ * When an OIC Regional Director is named for a range that includes today, applications already waiting at the
+ * Regional Director's step move to them: email the OIC once about each one.
+ */
+export function notifyOicOfWaiting(deps: Deps, oicEmployeeId: string): void {
+  const ctx = loadCtx(deps);
+  for (const r of ctx.db.readAll('Applications')) {
+    if (r.status !== 'PENDING') continue;
+    const app = toApplication(r);
+    const step = app.flow[app.currentStep];
+    if (!step || step.signatory !== 'REGIONAL_DIRECTOR') continue;
+    const oics = eligibleSigners(ctx, app, step).filter((x) => x.oic && x.employee.employeeId === oicEmployeeId);
+    if (oics.length) notifySigners(deps, app, oics.map((x) => x.employee), fullName(app));
+  }
 }
