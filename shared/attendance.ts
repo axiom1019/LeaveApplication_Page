@@ -157,6 +157,9 @@ export const biometricRowInput = z.object({
 });
 
 /** HR's choice for one AC-No.: link it to this person (or leave it unlinked with null). */
+/** A link's employeeId meaning "add this AC-No. as a new person, named as on the device". */
+export const NEW_PERSON = 'NEW';
+
 export const biometricLinkInput = z.object({
   acNo: z.string().trim().min(1).max(20),
   employeeId: z.string().min(1).max(60).nullable(),
@@ -182,6 +185,8 @@ export type BiometricMatch =
   | 'CHOSEN'
   /** Not linked yet; the name in the file looks like this person. HR confirms. */
   | 'SUGGESTED'
+  /** HR chose "Add as new person": saving creates them from the device name and links the AC-No. */
+  | 'NEW'
   /** Nobody: these rows are skipped. */
   | 'NONE';
 

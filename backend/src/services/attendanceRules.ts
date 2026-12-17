@@ -12,6 +12,29 @@ export interface PersonName {
 }
 
 /** "María B. Peña-Cruz" → ['MARIA', 'PENA', 'CRUZ']: capitals, no accents, no initials. */
+const SURNAME_PREFIXES = new Set(['DE', 'DEL', 'DELA', 'DELOS', 'DE LA', 'LA', 'LOS', 'SAN', 'STA', 'STA.', 'STO', 'STO.', 'VAN', 'VON', 'MAC', 'MC']);
+const titleCase = (w: string) => w.toLowerCase().replace(/(^|[\s'-])([a-z\u00e0-\u00ff])/g, (_, a: string, b: string) => a + b.toUpperCase());
+
+/**
+ * A device name ("TEBEN LUKE G. CURIG", "JUAN DELA CRUZ") as first / middle / last name. The last word is the
+ * last name (with a "DE", "DELA", "SAN"… before it); a lone initial is the middle name; the rest is the first name.
+ */
+export function splitDeviceName(name: string): { firstName: string; middleName: string; lastName: string } {
+  const words = name.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return { firstName: '', middleName: '', lastName: '' };
+  if (words.length === 1) return { firstName: titleCase(words[0] as string), middleName: '', lastName: '' };
+  let lastStart = words.length - 1;
+  while (lastStart > 1 && SURNAME_PREFIXES.has((words[lastStart - 1] as string).toUpperCase())) lastStart--;
+  const rest = words.slice(0, lastStart);
+  let middleName = '';
+  const initial = rest.length > 1 ? rest[rest.length - 1] : undefined;
+  if (initial && /^[A-Za-z]\.?$/.test(initial)) {
+    middleName = initial.charAt(0).toUpperCase();
+    rest.pop();
+  }
+  return { firstName: titleCase(rest.join(' ')), middleName, lastName: titleCase(words.slice(lastStart).join(' ')) };
+}
+
 export function nameWords(name: string): string[] {
   return name
     .normalize('NFD')
