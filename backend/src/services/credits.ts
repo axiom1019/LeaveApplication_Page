@@ -28,6 +28,9 @@ import { wasLate } from './attendance';
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const ON_HOLD = new Set(['PENDING', 'FOR_FILING', 'FORWARDED']);
 
+/** Shown with sick leave wherever its balance appears. */
+export const SL_FROM_VL = 'Sick leave beyond the sick leave balance is taken from vacation leave (CSC rules).';
+
 /** Same day `months` later (clamped to the month's last day). */
 export function addMonths(iso: string, months: number): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
@@ -197,9 +200,23 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
     const compressedAny = e.workSchedule === 'COMPRESSED' || (loadScheduleChanges(db, e.employeeId).get(e.employeeId) ?? []).some((c) => c.schedule === 'COMPRESSED');
     const perDay = compressedAny ? ' On a compressed week each leave day takes 1.25 (half day 0.625).' : '';
     const earning = (bal: number) => (asOf ? `${bal} as of ${formatLongDate(asOf)}, plus ${CREDIT_RULES.monthlyAccrual} a month (${months} month${months === 1 ? '' : 's'})` : noRecord);
+    // Sick leave beyond the SL balance is charged to vacation leave (CSC rules; Ace 2026-12-17).
+    const slEarned = asOf ? slBalance + months * CREDIT_RULES.monthlyAccrual : 0;
+    let slUsed = creditDays(of(approved, 'SL').filter(after));
+    let slHeld = creditDays(of(held, 'SL').filter(after));
+    let overUsed = 0;
+    let overHeld = 0;
+    if (asOf) {
+      overUsed = Math.max(0, slUsed - slEarned);
+      overHeld = Math.max(0, slUsed + slHeld - slEarned) - overUsed;
+      slUsed -= overUsed;
+      slHeld -= overHeld;
+    }
+    const over = round(overUsed + overHeld);
+    const fromSl = over ? ` Includes ${over} day${over === 1 ? '' : 's'} of sick leave beyond the sick leave balance.` : '';
     lines.push(
-      line('VL', 'Vacation Leave', asOf ? vlBalance + months * CREDIT_RULES.monthlyAccrual : 0, creditDays(of(approved, 'VL', 'FL').filter(after)) + lateDays, creditDays(of(held, 'VL', 'FL').filter(after)), `${earning(vlBalance)}. Includes forced leave${lateDays ? ` and ${lateDays} day${lateDays === 1 ? '' : 's'} for late and undertime` : ''}.${perDay}`),
-      line('SL', 'Sick Leave', asOf ? slBalance + months * CREDIT_RULES.monthlyAccrual : 0, creditDays(of(approved, 'SL').filter(after)), creditDays(of(held, 'SL').filter(after)), `${earning(slBalance)}.${perDay}`),
+      line('VL', 'Vacation Leave', asOf ? vlBalance + months * CREDIT_RULES.monthlyAccrual : 0, creditDays(of(approved, 'VL', 'FL').filter(after)) + lateDays + overUsed, creditDays(of(held, 'VL', 'FL').filter(after)) + overHeld, `${earning(vlBalance)}. Includes forced leave${lateDays ? ` and ${lateDays} day${lateDays === 1 ? '' : 's'} for late and undertime` : ''}.${fromSl}${perDay}`),
+      line('SL', 'Sick Leave', slEarned, slUsed, slHeld, `${earning(slBalance)}. ${SL_FROM_VL}${perDay}`),
       line('FL', 'Mandatory/Forced Leave', CREDIT_RULES.forcedLeaveDays, creditDays(of(approved, 'FL').filter(inYear)), creditDays(of(held, 'FL').filter(inYear)), `${CREDIT_RULES.forcedLeaveDays} days to take in ${year}, taken from vacation leave`),
       line('SPL', 'Special Privilege Leave', CREDIT_RULES.splDays, days(of(approved, 'SPL').filter(inYear)), days(of(held, 'SPL').filter(inYear)), `${CREDIT_RULES.splDays} days for ${year}, not carried over`),
     );

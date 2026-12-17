@@ -215,7 +215,10 @@ export function ApplicationModal(props: { applicationId: string; onClose: () => 
                         )}
                       </div>
                     ))}
-                    <div className="small muted">Other pending applications are already taken off.</div>
+                    <div className="small muted">
+                      Other pending applications are already taken off.
+                      {app.leaveType === 'SL' && ' Sick leave beyond the sick leave balance is taken from vacation leave (CSC rules).'}
+                    </div>
                   </dd>
                 </>
               )}

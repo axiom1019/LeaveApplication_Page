@@ -39,9 +39,21 @@ describe('leave limits', () => {
     expect(err(file('VL', ['2026-12-28', '2026-12-29'], { location: 'PH' })).message).toContain('on hold');
   });
 
-  it('refuses sick leave longer than the sick leave left', () => {
-    const { file } = setup(2, 0);
-    expect(err(file('SL', ['2026-12-14', '2026-12-15'], { sick: 'OUTPATIENT', illness: 'flu' })).message).toContain('Sick Leave left');
+  it('sick leave beyond its balance comes out of vacation leave, up to what VL has', () => {
+    const { deps, file } = setup(2, 1);
+    const sick = { sick: 'OUTPATIENT', illness: 'flu' };
+    // 1 SL + 2 VL = 3 days at most.
+    expect(err(file('SL', ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'], sick)).message).toContain('at most 3');
+    const app = ok(file('SL', ['2026-12-07', '2026-12-08'], sick));
+    expect(app.creditsLeft).toEqual([
+      { label: 'Sick Leave', unit: 'days', before: 1, thisApplication: 1, after: 0, note: '' },
+      { label: 'Vacation Leave', unit: 'days', before: 2, thisApplication: 1, after: 1, note: '' },
+    ]);
+    // The day beyond SL is on hold against VL now: 1 VL day left.
+    const mine = ok(endpoints.api_myCredits(deps, {}));
+    expect(mine.lines.find((l) => l.code === 'SL')!.available).toBe(0);
+    expect(mine.lines.find((l) => l.code === 'VL')!.available).toBe(1);
+    expect(err(file('VL', ['2026-12-21', '2026-12-22'], { location: 'PH' })).message).toContain('1 day of Vacation Leave left');
   });
 
   it('forced leave also needs the vacation leave', () => {

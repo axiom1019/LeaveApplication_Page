@@ -213,8 +213,9 @@ function creditsPrefill(ctx: Ctx, app: Application): ApplicationDetail['creditsP
   const sl = before('SL');
   const days = app.creditDays;
   // Forced leave is charged to vacation leave; special privilege leave has its own 3-day credit.
-  const lessVl = app.leaveType === 'VL' || app.leaveType === 'FL' ? days : 0;
-  const lessSl = app.leaveType === 'SL' ? days : 0;
+  // Sick leave beyond the SL balance is charged to vacation leave (CSC rules).
+  const lessSl = app.leaveType === 'SL' ? Math.min(days, Math.max(0, sl)) : 0;
+  const lessVl = app.leaveType === 'VL' || app.leaveType === 'FL' ? days : app.leaveType === 'SL' ? days - lessSl : 0;
   const f = (n: number) => (Math.round(n * 1000) / 1000).toString();
   return {
     asOf: ctx.today,
@@ -228,7 +229,7 @@ function creditsPrefill(ctx: Ctx, app: Application): ApplicationDetail['creditsP
 }
 
 /** The credit lines a leave type uses. Forced leave also comes off vacation leave. */
-const CREDIT_LINES: Record<string, string[]> = { VL: ['VL'], FL: ['FL', 'VL'], SL: ['SL'], SPL: ['SPL'], SOLO: ['SOLO'], WELLNESS: ['WELLNESS'], CTO: ['CTO'] };
+const CREDIT_LINES: Record<string, string[]> = { VL: ['VL'], FL: ['FL', 'VL'], SL: ['SL', 'VL'], SPL: ['SPL'], SOLO: ['SOLO'], WELLNESS: ['WELLNESS'], CTO: ['CTO'] };
 
 function creditsLeft(ctx: Ctx, app: Application): CreditsLeftRow[] {
   const codes = CREDIT_LINES[app.leaveType];
@@ -238,15 +239,27 @@ function creditsLeft(ctx: Ctx, app: Application): CreditsLeftRow[] {
   const cr = creditsFor(ctx.db, applicant, ctx.divisions, ctx.today, others);
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const rows: CreditsLeftRow[] = [];
+  let slShort = 0;
   for (const code of codes) {
     const l = cr.lines.find((x) => x.code === code);
     if (!l) continue;
     const hours = code === 'CTO';
     const k = hours ? CREDIT_RULES.hoursPerDay : 1;
     const before = r(l.available * k);
-    const need = hours ? (app.details.hours ?? app.workingDays * k) : code === 'SPL' || code === 'SOLO' || code === 'WELLNESS' ? app.workingDays : app.creditDays;
-    const noRecord = (code === 'VL' || code === 'SL') && !cr.asOf;
-    rows.push({ label: l.label, unit: hours ? 'hours' : 'days', before, thisApplication: r(need), after: r(before - need), note: noRecord ? 'HR has not entered the balance from the leave card yet.' : '' });
+    let need = hours ? (app.details.hours ?? app.workingDays * k) : code === 'SPL' || code === 'SOLO' || code === 'WELLNESS' ? app.workingDays : app.creditDays;
+    let note = (code === 'VL' || code === 'SL') && !cr.asOf ? 'HR has not entered the balance from the leave card yet.' : '';
+    if (app.leaveType === 'SL' && cr.asOf) {
+      // Sick leave beyond the SL balance comes out of vacation leave (CSC rules).
+      if (code === 'SL') {
+        slShort = r(Math.max(0, need - Math.max(0, before)));
+        need = r(need - slShort);
+      } else {
+        if (!slShort) continue;
+        need = slShort;
+        note = '';
+      }
+    }
+    rows.push({ label: l.label, unit: hours ? 'hours' : 'days', before, thisApplication: r(need), after: r(before - need), note });
   }
   return rows;
 }
@@ -329,7 +342,21 @@ function checkCredits(ctx: Ctx, me: Employee, code: string, dates: string[], wor
       throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
     }
   }
-  if (code === 'VL' || code === 'SL' || code === 'FL') {
+  if (code === 'SL') {
+    // Sick leave beyond the SL balance is charged to vacation leave (CSC rules; Ace 2026-12-17).
+    const cr = creditsFor(ctx.db, me, ctx.divisions, ctx.today, all);
+    const sl = cr.lines.find((l) => l.code === 'SL');
+    const vl = cr.lines.find((l) => l.code === 'VL');
+    if (!sl || !vl || !cr.asOf) return;
+    const left = Math.max(0, sl.available) + Math.max(0, vl.available);
+    if (creditDays > left + 1e-9) {
+      const held = sl.onHold + vl.onHold;
+      const msg = `You have ${Math.max(0, sl.available)} day(s) of Sick Leave and ${Math.max(0, vl.available)} day(s) of Vacation Leave left${held ? `, after ${held} on hold in other applications` : ''}. Sick leave beyond its balance comes from vacation leave, so this application can use at most ${left}. It needs ${creditDays}.`;
+      throw new AppError('VALIDATION', msg, { fields: { dates: msg } });
+    }
+    return;
+  }
+  if (code === 'VL' || code === 'FL') {
     // Ace 2026-12-17: no leave longer than the credits left (forced leave also needs the vacation leave).
     const cr = creditsFor(ctx.db, me, ctx.divisions, ctx.today, all);
     for (const lineCode of CREDIT_LINES[code] ?? []) {

@@ -37,6 +37,15 @@ export function FileLeaveModal(props: { onClose: () => void; onFiled: (app: Appl
       const hours = Math.max(0, l.available) * 8;
       return { left: l.available, text: `${fmt(hours)} hour${hours === 1 ? '' : 's'} left` };
     }
+    // Sick leave beyond its balance comes out of vacation leave (CSC rules).
+    if (code === 'SL') {
+      const sl = lineOf('SL');
+      const vl = lineOf('VL');
+      if (!sl || !vl) return null;
+      if (!credits.data?.asOf) return { left: 1, text: 'balance not entered yet', muted: true };
+      const left = Math.max(0, sl.available) + Math.max(0, vl.available);
+      return { left, text: `${fmt(left)} day${left === 1 ? '' : 's'} left, counting vacation leave` };
+    }
     // Forced leave needs both its yearly 5 days and VL to take it from.
     const codes = code === 'FL' ? ['FL', 'VL'] : [code];
     const ls = codes.map(lineOf);
@@ -46,8 +55,8 @@ export function FileLeaveModal(props: { onClose: () => void; onFiled: (app: Appl
     const left = Math.min(...ls.map((l) => l!.available));
     return { left, text: `${fmt(left)} day${left === 1 ? '' : 's'} left` };
   };
-  // Forced leave is charged to VL, so show both.
-  const creditLines = (credits.data?.lines ?? []).filter((l) => l.code === type || (type === 'FL' && l.code === 'VL'));
+  // Forced leave is charged to VL, and sick leave beyond its balance too, so show both.
+  const creditLines = (credits.data?.lines ?? []).filter((l) => l.code === type || ((type === 'FL' || type === 'SL') && l.code === 'VL'));
 
   const holidays = useMemo(() => new Map(boot.holidays.map((h) => [h.date, h.name])), [boot.holidays]);
   const holidaySet = useMemo(() => new Set(holidays.keys()), [holidays]);
