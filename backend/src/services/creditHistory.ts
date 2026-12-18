@@ -8,7 +8,8 @@
  * wellness: the yearly allowance on January 1, less leave that year. CTO: COC earned, CTO taken, HR's
  * deductions and COC that lapsed unused (8 hours make a day).
  */
-import type { CreditHistoryDto, CreditTransaction } from '@shared/api';
+import type { ApplicationSummary, CreditHistoryDto, CreditTransaction } from '@shared/api';
+import { applicationsOf } from './applications';
 import { cocExpiresOn, cocLapsedOn } from '@shared/cocRules';
 import { formatLongDate, manilaDate } from '@shared/dates';
 import { CREDIT_RULES } from '@shared/leaveTypes';
@@ -206,4 +207,10 @@ export function creditHistory(deps: Deps, c: Caller, employeeId: string): Credit
   const e = loadEmployees(db).get(employeeId);
   if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
   return historyFor(db, e, manilaDate(deps.nowMs()));
+}
+
+/** Every leave someone applied for, whatever its status: HR, the administrator and the Supervising AO. */
+export function appliedOf(deps: Deps, c: Caller, employeeId: string): ApplicationSummary[] {
+  requireRole(c, 'HR', 'ADMIN', 'SUPERVISING_AO');
+  return applicationsOf(deps, employeeId);
 }

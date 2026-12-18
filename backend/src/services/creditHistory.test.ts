@@ -73,6 +73,13 @@ describe('credit transaction details', () => {
       ['COC earned: 8 hours (OT-R1)', 1],
       ['Compensatory time-off, 4 hours', 0.5],
     ]);
+    // Leave applied: every application, newest first, whatever its status.
+    as(deps, PEOPLE.hr);
+    expect(ok(endpoints.api_leaveAppliedOf(deps, { employeeId: deps.ids.staff })).map((a) => [a.leaveType, a.status])).toEqual([
+      ['CTO', 'PENDING'],
+      ['SL', 'PENDING'],
+      ['VL', 'APPROVED'],
+    ]);
   });
 
   it("shows someone else's details only to HR, admins and the Supervising AO", () => {
@@ -82,5 +89,8 @@ describe('credit transaction details', () => {
     expect(r.ok ? '' : r.error.code).toBe('FORBIDDEN');
     as(deps, PEOPLE.ao);
     expect(ok(endpoints.api_creditHistory(deps, { employeeId: deps.ids.cos })).map((h) => h.code)).toEqual(['CTO', 'WELLNESS']);
+    as(deps, PEOPLE.staff);
+    const r2 = endpoints.api_leaveAppliedOf(deps, { employeeId: deps.ids.cos });
+    expect(r2.ok ? '' : r2.error.code).toBe('FORBIDDEN');
   });
 });

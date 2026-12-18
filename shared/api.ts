@@ -431,6 +431,7 @@ export interface ApiContract {
   api_myCoc: [Empty, CocDto[]];
   api_myCreditHistory: [Empty, CreditHistoryDto[]];
   api_creditHistory: [In<typeof S.employeeRef>, CreditHistoryDto[]];
+  api_leaveAppliedOf: [In<typeof S.employeeRef>, ApplicationSummary[]];
   api_myCocCertificates: [Empty, CocCertificateDto[]];
   api_listCocCertificates: [In<typeof S.employeeRef>, CocCertificateDto[]];
   api_cocCertificateHtml: [In<typeof S.cocCertificateRef>, { html: string; fileName: string }];
