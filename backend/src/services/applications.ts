@@ -1,8 +1,9 @@
 import type { ApplicationDetail, ApplicationSummary, CreditsLeftRow, SettingsDto, SignatureDto, StepDto } from '@shared/api';
-import { WORK_SCHEDULE_INFO, ROLE_LABELS, SECTION_LABELS, STATUS_LABELS, type Section, type WorkSchedule } from '@shared/constants';
+import { WORK_SCHEDULE_INFO, ROLE_LABELS, SECTION_LABELS, STATUS_LABELS, type EmploymentType, type Section, type WorkSchedule } from '@shared/constants';
 import { formatInclusiveDates, manilaDate, manilaDateTime, normalizeDates } from '@shared/dates';
 import { leaveDays, scheduleOn } from '@shared/schedule';
 import { COC_RULES, ctoAvailmentProblem } from '@shared/cocRules';
+import { isLeaveOfficer, managesLeaveOf, seesLeave, seesLeaveOf } from '@shared/access';
 import { CREDIT_RULES, leaveType, leaveTypesFor } from '@shared/leaveTypes';
 import { creditsFor } from './credits';
 import type { LeaveForm, SignInput } from '@shared/schemas';
@@ -130,10 +131,19 @@ function waitingFor(ctx: Ctx, app: Application): string {
 
 // ---------------------------------------------------------------- access
 
-const isHr = (c: Caller) => c.roles.has('HR') || c.roles.has('ADMIN');
+/** Regular or COS/JO: decides which leave officer handles the application (Ace, 2026-12-18). */
+const typeOf = (ctx: Ctx, app: Application): EmploymentType => ctx.employees.get(app.applicantId)?.employmentType ?? 'REGULAR';
+/** The leave officer for the applicant's group (or the administrator). */
+const handles = (ctx: Ctx, c: Caller, app: Application) => managesLeaveOf(c.roles, typeOf(ctx, app));
+function requireHandles(ctx: Ctx, c: Caller, app: Application): void {
+  if (!handles(ctx, c, app)) {
+    const group = typeOf(ctx, app) === 'REGULAR' ? 'regular' : 'COS/JO';
+    throw new AppError('FORBIDDEN', `Only the leave officer for ${group} staff can do this.`);
+  }
+}
 
 function canView(ctx: Ctx, c: Caller, app: Application, sigs: Map<number, Signature>): boolean {
-  if (app.applicantId === c.employee.employeeId || isHr(c)) return true;
+  if (app.applicantId === c.employee.employeeId || seesLeaveOf(c.roles, typeOf(ctx, app))) return true;
   for (const s of sigs.values()) if (s.signerId === c.employee.employeeId) return true;
   const step = app.flow[app.currentStep];
   return app.status === 'PENDING' && !!step && eligibleSigners(ctx, app, step).some((x) => x.employee.employeeId === c.employee.employeeId);
@@ -296,16 +306,16 @@ export function detail(ctx: Ctx, c: Caller, app: Application, sigs: Map<number, 
     steps: steps(ctx, app, sigs),
     hrRemarks: app.hrRemarks,
     cancelReason: app.cancelReason,
-    creditsPrefill: step?.section === '7A' && (canSign || isHr(c)) ? creditsPrefill(ctx, app) : null,
+    creditsPrefill: step?.section === '7A' && (canSign || handles(ctx, c, app)) ? creditsPrefill(ctx, app) : null,
     creditsLeft: creditsLeft(ctx, app),
     can: {
-      cancel: app.status === 'PENDING' && sigs.size === 0 && (app.applicantId === me || isHr(c)),
+      cancel: app.status === 'PENDING' && sigs.size === 0 && (app.applicantId === me || handles(ctx, c, app)),
       sign: canSign,
       esign: canSign && ctx.settings.esignEnabled && !!c.employee.signatureFileId,
-      recordPaper: app.status === 'PENDING' && isHr(c) && app.applicantId !== me,
+      recordPaper: app.status === 'PENDING' && handles(ctx, c, app) && app.applicantId !== me,
       withdraw: (app.status === 'PENDING' || app.status === 'FOR_FILING') && !!last && last.signerId === me && !last.recordedBy,
-      file: app.status === 'FOR_FILING' && isHr(c) && app.applicantId !== me,
-      centralOffice: app.status === 'FORWARDED' && isHr(c) && app.applicantId !== me,
+      file: app.status === 'FOR_FILING' && handles(ctx, c, app) && app.applicantId !== me,
+      centralOffice: app.status === 'FORWARDED' && handles(ctx, c, app) && app.applicantId !== me,
     },
   };
 }
@@ -545,12 +555,13 @@ export function inbox(deps: Deps, c: Caller, ctxIn?: Ctx): ApplicationSummary[] 
 }
 
 export function listAll(deps: Deps, c: Caller, f: { status?: string; query?: string; year?: number }): ApplicationSummary[] {
-  if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can see all applications.');
+  if (!seesLeave(c.roles)) throw new AppError('FORBIDDEN', 'Only the leave officers can see all applications.');
   const ctx = loadCtx(deps);
   const q = (f.query ?? '').toLowerCase();
   return ctx.db
     .readAll('Applications')
     .map(toApplication)
+    .filter((a) => seesLeaveOf(c.roles, typeOf(ctx, a)))
     .filter((a) => (!f.status || a.status === f.status) && (!f.year || a.filedOn.startsWith(String(f.year))))
     .map((a) => summary(ctx, a))
     .filter((s) => !q || `${s.applicationId} ${s.applicantName} ${s.divisionName}`.toLowerCase().includes(q))
@@ -594,7 +605,7 @@ function advance(ctx: Ctx, app: Application): void {
   if (app.currentStep >= app.flow.length) {
     app.status = 'FOR_FILING';
     notifyApplicant(ctx.deps, app, applicant, '');
-    notifyHr(ctx.deps, app, [...ctx.employees.values()].filter((e) => e.isActive && e.roles.includes('HR')), ctx.settings.hrNotifyEmail);
+    notifyHr(ctx.deps, app, [...ctx.employees.values()].filter((e) => e.isActive && e.roles.includes(typeOf(ctx, app) === 'REGULAR' ? 'LEAVE_REGULAR' : 'LEAVE_COS')), ctx.settings.hrNotifyEmail);
   } else {
     const next = app.flow[app.currentStep] as FlowStep;
     notifySigners(ctx.deps, app, eligibleSigners(ctx, app, next).map((x) => x.employee), fullName(app));
@@ -673,8 +684,9 @@ export function sign(deps: Deps, c: Caller, input: SignInput): ApplicationDetail
 
 /** HR records a hand signature that is already on the paper form. */
 export function recordPaper(deps: Deps, c: Caller, input: Omit<SignInput, 'method'> & { signerEmployeeId?: string }): ApplicationDetail {
-  if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can record paper signatures.');
+  if (!isLeaveOfficer(c.roles)) throw new AppError('FORBIDDEN', 'Only a leave officer can record paper signatures.');
   return mutate(deps, c, input.applicationId, (ctx, app) => {
+    requireHandles(ctx, c, app);
     if (app.status !== 'PENDING') throw new AppError('CONFLICT', 'This application is no longer waiting for signatures.');
     if (app.version !== input.version) throw new AppError('STALE_VERSION', 'The application changed. Please review it again.');
     if (app.applicantId === c.employee.employeeId) throw new AppError('FORBIDDEN', 'You cannot record signatures on your own application.');
@@ -715,8 +727,8 @@ export function withdraw(deps: Deps, c: Caller, applicationId: string): Applicat
 }
 
 export function cancel(deps: Deps, c: Caller, applicationId: string, reason: string | undefined): ApplicationDetail {
-  return mutate(deps, c, applicationId, (_ctx, app, sigs) => {
-    if (app.applicantId !== c.employee.employeeId && !isHr(c)) throw new AppError('FORBIDDEN', 'Only the applicant or HR can cancel.');
+  return mutate(deps, c, applicationId, (ctx, app, sigs) => {
+    if (app.applicantId !== c.employee.employeeId && !handles(ctx, c, app)) throw new AppError('FORBIDDEN', 'Only the applicant or their leave officer can cancel.');
     if (app.status !== 'PENDING' || sigs.size > 0) throw new AppError('CONFLICT', 'An application can be cancelled only before anyone signs it. Ask HR.');
     app.status = 'CANCELLED';
     app.cancelReason = reason ?? '';
@@ -730,8 +742,9 @@ export function cancel(deps: Deps, c: Caller, applicationId: string, reason: str
  * 7.C step in the app (the Regional Director's own) is forwarded to Central Office instead.
  */
 export function fileApplication(deps: Deps, c: Caller, applicationId: string, remarks: string | undefined, archive: (ctx: Ctx, app: Application) => string): ApplicationDetail {
-  if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can file applications.');
+  if (!isLeaveOfficer(c.roles)) throw new AppError('FORBIDDEN', 'Only a leave officer can file applications.');
   const result = mutate(deps, c, applicationId, (ctx, app, sigs) => {
+    requireHandles(ctx, c, app);
     if (app.status !== 'FOR_FILING') throw new AppError('CONFLICT', 'Only fully signed applications can be filed.');
     if (app.applicantId === c.employee.employeeId) throw new AppError('FORBIDDEN', 'Another HR staff member must file your own application.');
     const finalStep = app.flow.findIndex((s) => s.section === '7C');
@@ -756,8 +769,9 @@ export function fileApplication(deps: Deps, c: Caller, applicationId: string, re
  * Approved leave is then deducted from the leave credits like any other.
  */
 export function recordCentralOffice(deps: Deps, c: Caller, input: { applicationId: string; decision: 'APPROVED' | 'DISAPPROVED'; remarks?: string }): ApplicationDetail {
-  if (!isHr(c)) throw new AppError('FORBIDDEN', 'Only HR can record the Central Office decision.');
+  if (!isLeaveOfficer(c.roles)) throw new AppError('FORBIDDEN', 'Only a leave officer can record the Central Office decision.');
   return mutate(deps, c, input.applicationId, (ctx, app) => {
+    requireHandles(ctx, c, app);
     if (app.status !== 'FORWARDED') throw new AppError('CONFLICT', 'This application is not waiting for Central Office.');
     if (app.applicantId === c.employee.employeeId) throw new AppError('FORBIDDEN', 'Another HR staff member must record this on your own application.');
     app.status = input.decision;

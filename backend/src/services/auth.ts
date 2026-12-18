@@ -7,7 +7,7 @@
  *   - govmail users are recognised automatically from their Google sign-in;
  *   - everyone else (staff without govmail, COS staff) proves they own their registered address
  *     with a 6-digit code sent to it, and gets a session token for SESSION_HOURS.
- * Only addresses HR registered in Employees (and marked active) get in.
+ * Only addresses the system administrator registered in Employees (and marked active) get in.
  */
 import { CODE_MAX_ATTEMPTS, CODE_MAX_SENDS_PER_HOUR, CODE_MINUTES, SESSION_HOURS, type Role } from '@shared/constants';
 import type { Deps } from '../platform/types';
@@ -39,7 +39,19 @@ export function findActiveEmployeeByEmail(deps: Deps, email: string): Employee |
 function callerFor(deps: Deps, employee: Employee, via: Caller['via']): Caller {
   const isOwner = employee.email === deps.identity.ownerEmail().toLowerCase();
   const roles = new Set<Role>(employee.roles);
-  if (isOwner) roles.add('ADMIN');
+  if (isOwner) {
+    // The office account the app runs as only looks (Ace, 2026-12-18), as long as a real administrator
+    // exists. Without one (a new install) it stays the administrator, so nobody is locked out.
+    const otherAdmin = deps.db
+      .get()
+      .readAll('Employees')
+      .map(toEmployee)
+      .some((e) => e.isActive && !e.removedAt && e.employeeId !== employee.employeeId && e.roles.includes('ADMIN'));
+    if (otherAdmin) {
+      roles.delete('ADMIN');
+      roles.add('VIEWER');
+    } else roles.add('ADMIN');
+  }
   return { employee, email: employee.email, roles, isOwner, via };
 }
 
@@ -69,6 +81,11 @@ export function requireCaller(deps: Deps, token: string | undefined, skipGoogle 
 
 export function requireRole(c: Caller, ...roles: Role[]): void {
   if (!roles.some((r) => c.roles.has(r))) throw new AppError('FORBIDDEN', 'You do not have access to this.');
+}
+
+/** Refuses the call unless `ok` (a check from @shared/access). */
+export function requireAccess(ok: boolean): void {
+  if (!ok) throw new AppError('FORBIDDEN', 'You do not have access to this.');
 }
 
 function sixDigits(deps: Deps): string {

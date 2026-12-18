@@ -41,7 +41,8 @@ import type { RowOf } from '../repository/schema';
 import type { Db, Deps } from '../platform/types';
 import { daysOf, hasPunch, mergeDay, splitDeviceName, suggestPeople, type DayPunches } from './attendanceRules';
 import { audit } from './audit';
-import { requireRole, type Caller } from './auth';
+import { requireAccess, type Caller } from './auth';
+import { isDtrOfficer, seesDtr } from '@shared/access';
 import { renderDtr } from './dtrForm';
 import { AppError } from './errors';
 import { dayTimesProblem } from '@shared/checks';
@@ -49,7 +50,6 @@ import { employeeRow, fullName, loadDivisions, loadEmployees, loadScheduleChange
 
 const nowIso = (deps: Deps) => new Date(deps.nowMs()).toISOString();
 const dayId = (employeeId: string, date: string) => `${employeeId}|${date}`;
-const isHr = (c: Caller) => c.roles.has('HR') || c.roles.has('ADMIN');
 const orNull = (t: string) => (t === '' ? null : t);
 
 // ---------------------------------------------------------------- biometric upload
@@ -79,7 +79,7 @@ const punchesOf = (r: RowOf<'AttendanceDays'>): DayPunches => ({ amIn: orNull(r.
 
 /** apply = false: a preview, nothing saved. apply = true: saves the linked people's days. */
 export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): AttendanceUploadResult {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isDtrOfficer(c.roles));
   const run = () => {
     const db = deps.db.get();
     const people = [...loadEmployees(db).values()];
@@ -97,6 +97,10 @@ export function uploadAttendance(deps: Deps, c: Caller, input: UploadInput): Att
     const chosen = new Map(input.links.map((l) => [l.acNo, l.employeeId]));
     // "Add as new person": on save, create them from the device name, then link like a person HR picked.
     const added = new Set<string>();
+    // Adding staff is the system administrator's job (Ace, 2026-12-18).
+    if (!c.roles.has('ADMIN') && [...chosen.values()].includes(NEW_PERSON)) {
+      throw new AppError('FORBIDDEN', 'Only the system administrator can add new people. Ask them to add these people, or pick who they are.');
+    }
     for (const [acNo, id] of chosen) {
       if (id !== NEW_PERSON) continue;
       const group = groups.get(acNo);
@@ -266,7 +270,7 @@ function newPersonFromDevice(deps: Deps, db: Db, people: Employee[], acNo: strin
 
 /** The latest uploads, newest first. */
 export function listUploads(deps: Deps, c: Caller): AttendanceUploadDto[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(seesDtr(c.roles));
   const db = deps.db.get();
   const people = loadEmployees(db);
   return db
@@ -422,10 +426,10 @@ function buildDtr(data: DtrData, person: Employee, month: string): DtrDto {
   };
 }
 
-/** Whose DTR the caller may see: their own, or anyone's for HR and the administrator. */
-function personFor(db: Db, c: Caller, employeeId: string | undefined): Employee {
+/** Whose DTR the caller may see (or, with `write`, change): their own, or anyone's for the DTR officer (the viewer only looks). */
+function personFor(db: Db, c: Caller, employeeId: string | undefined, write = false): Employee {
   const id = employeeId ?? c.employee.employeeId;
-  if (id !== c.employee.employeeId && !isHr(c)) throw new AppError('FORBIDDEN', 'You can only see your own DTR.');
+  if (id !== c.employee.employeeId && !(write ? isDtrOfficer(c.roles) : seesDtr(c.roles))) throw new AppError('FORBIDDEN', 'You can only see your own DTR.');
   const row = db.findOne('Employees', 'employee_id', id);
   if (!row) throw new AppError('NOT_FOUND', 'Employee not found.');
   return toEmployee(row);
@@ -459,7 +463,7 @@ type MarkInput = Omit<SaveTravelMarkInput, 'part'> & { part: NonNullable<SaveTra
 export function addTravelMark(deps: Deps, c: Caller, input: MarkInput): TravelMarkDto {
   return deps.lock.run(() => {
     const db = deps.db.get();
-    const person = personFor(db, c, input.employeeId);
+    const person = personFor(db, c, input.employeeId, true);
     const twin = db
       .readAll('TravelMarks')
       .find((r) => !r.deleted_at && r.employee_id === person.employeeId && r.kind === input.kind && r.number.trim().toLowerCase() === input.number.trim().toLowerCase() && r.date_from === input.dateFrom && r.date_to === input.dateTo && r.part === input.part);
@@ -489,7 +493,7 @@ export function removeTravelMark(deps: Deps, c: Caller, markId: string): { ok: t
   return deps.lock.run(() => {
     const db = deps.db.get();
     const row = db.findOne('TravelMarks', 'mark_id', markId);
-    if (!row || row.deleted_at || (row.employee_id !== c.employee.employeeId && !isHr(c))) {
+    if (!row || row.deleted_at || (row.employee_id !== c.employee.employeeId && !isDtrOfficer(c.roles))) {
       throw new AppError('NOT_FOUND', 'That Travel Order or Locator Slip is not there.');
     }
     db.replace('TravelMarks', markId, { ...row, deleted_at: nowIso(deps) });
@@ -502,7 +506,7 @@ export function removeTravelMark(deps: Deps, c: Caller, markId: string): { ok: t
 
 /** HR types a day's times by hand (a missed punch, from the logbook) with a reason. Uploads then keep it. */
 export function correctDay(deps: Deps, c: Caller, input: CorrectDayInput): { ok: true } {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isDtrOfficer(c.roles));
   return deps.lock.run(() => {
     const db = deps.db.get();
     if (!db.findOne('Employees', 'employee_id', input.employeeId)) throw new AppError('NOT_FOUND', 'Employee not found.');
@@ -578,7 +582,7 @@ function summaryRows(db: Db, month: string): AttendanceSummaryRow[] {
 
 /** Every active person's month, in name order. */
 export function attendanceSummary(deps: Deps, c: Caller, month: string): AttendanceSummaryRow[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(seesDtr(c.roles));
   return summaryRows(deps.db.get(), month);
 }
 
@@ -588,7 +592,7 @@ export function attendanceSummary(deps: Deps, c: Caller, month: string): Attenda
  * as are people not linked to the device.
  */
 export function sendDtrTardiness(deps: Deps, c: Caller, month: string): SendTardinessResult {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isDtrOfficer(c.roles));
   if (month > manilaDate(deps.nowMs()).slice(0, 7)) throw new AppError('VALIDATION', 'That month has not come yet.', { fields: { month: 'Choose this month or an earlier one' } });
   return deps.lock.run(() => {
     const db = deps.db.get();

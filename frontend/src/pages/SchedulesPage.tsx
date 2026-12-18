@@ -6,12 +6,15 @@ import { mondayOf } from '@shared/schedule';
 import { api, errorText } from '../api/client';
 import { Loading, useLoad, useToast, DivisionTag, Modal, Field } from '../components/ui';
 import { useSession } from '../session';
+import { isScheduleOfficer } from '@shared/access';
 
 const SHORT: Record<PersonSchedule, string> = { STANDARD: 'Skeletal (8 h, Mon–Fri)', COMPRESSED: 'Compressed (10 h, Mon–Thu)' };
 
 /** HR sets who works skeletal or compressed, week by week. A change lasts until the next one. */
 export function SchedulesPage() {
-  const { boot } = useSession();
+  const { boot, roles } = useSession();
+  // The schedule officer changes schedules; the viewer only looks.
+  const canEdit = isScheduleOfficer(roles);
   const toast = useToast();
   const [week, setWeek] = useState(() => mondayOf(boot.today));
   const list = useLoad(() => api('api_weekSchedules', { week }), [week]);
@@ -54,7 +57,7 @@ export function SchedulesPage() {
           </p>
         </div>
       </div>
-      <OfficeHoursMemos week={week} />
+      <OfficeHoursMemos week={week} canEdit={canEdit} />
       <div className="filters" style={{ alignItems: 'center' }}>
         <button className="btn" style={{ minWidth: 0 }} onClick={() => go(-1)} aria-label="Previous week">
           ‹
@@ -70,6 +73,7 @@ export function SchedulesPage() {
       {err && <div className="form-err">{err}</div>}
       {list.data ? (
         <>
+          {canEdit && (
           <div className="actions" style={{ marginBottom: 12 }}>
             <button className="btn" onClick={() => setAll('STANDARD')}>
               Set all shown to skeletal
@@ -78,6 +82,7 @@ export function SchedulesPage() {
               Set all shown to compressed
             </button>
           </div>
+          )}
           <div className="card table-wrap">
             <table className="grid">
               <thead>
@@ -95,6 +100,7 @@ export function SchedulesPage() {
                       <div className="small muted"><DivisionTag code={r.divisionCode} name={r.divisionName} /></div>
                     </td>
                     <td>
+                      {canEdit ? (
                       <select
                         value={current(r)}
                         onChange={(e) => setEdits({ ...edits, [r.employeeId]: e.target.value as PersonSchedule })}
@@ -107,6 +113,9 @@ export function SchedulesPage() {
                           </option>
                         ))}
                       </select>
+                      ) : (
+                        SHORT[current(r)]
+                      )}
                       {edits[r.employeeId] && edits[r.employeeId] !== r.schedule && <div className="small" style={{ color: 'var(--warn)' }}>Not saved yet</div>}
                     </td>
                     <td className="small muted">{SHORT[r.usual]}</td>
@@ -115,6 +124,7 @@ export function SchedulesPage() {
               </tbody>
             </table>
           </div>
+          {canEdit && (
           <div className="actions" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
             <button className="btn" disabled={!changed.length || busy} onClick={() => setEdits({})}>
               Undo changes
@@ -123,6 +133,7 @@ export function SchedulesPage() {
               {busy ? 'Saving…' : `Save ${changed.length || ''} change${changed.length === 1 ? '' : 's'}`}
             </button>
           </div>
+          )}
         </>
       ) : (
         <Loading error={list.error} />
@@ -135,7 +146,7 @@ export function SchedulesPage() {
  * Central Office memos: on their dates everyone works 8:00 AM to 5:00 PM, Monday to Friday, whatever
  * their own schedule (e.g. the rest of a holiday week). Without a memo, skeletal and compressed stay.
  */
-function OfficeHoursMemos({ week }: { week: string }) {
+function OfficeHoursMemos({ week, canEdit }: { week: string; canEdit: boolean }) {
   const list = useLoad(() => api('api_listOfficeHours'));
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
@@ -153,9 +164,11 @@ function OfficeHoursMemos({ week }: { week: string }) {
     <div className="card card-pad" style={{ marginBottom: 16 }}>
       <div className="filters" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
         <h2 style={{ fontSize: '1rem', margin: 0 }}>Office hours memos</h2>
-        <button className="btn primary" onClick={() => setAdding(true)}>
-          Change Holiday Schedule
-        </button>
+        {canEdit && (
+          <button className="btn primary" onClick={() => setAdding(true)}>
+            Change Holiday Schedule
+          </button>
+        )}
       </div>
       <p className="small muted" style={{ marginBottom: 12 }}>
         When Central Office issues a memo (for example on a holiday week), add its dates here: everyone works 8:00 AM to 5:00 PM, Monday to Friday, on
@@ -173,9 +186,11 @@ function OfficeHoursMemos({ week }: { week: string }) {
                     {m.memo} {thisWeek.includes(m) && <span className="badge-warn">This week</span>}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <button className="btn danger" onClick={() => void remove(m.entryId)}>
-                      Remove
-                    </button>
+                    {canEdit && (
+                      <button className="btn danger" onClick={() => void remove(m.entryId)}>
+                        Remove
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

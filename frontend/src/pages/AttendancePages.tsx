@@ -34,6 +34,7 @@ import { api, errorText, fieldErrors } from '../api/client';
 import { downloadBase64, printHtml } from '../components/print';
 import { Field, Loading, Modal, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
+import { isDtrOfficer, seesDtr } from '@shared/access';
 import { parseCsv } from './ImportPage';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -82,8 +83,10 @@ function remarks(day: DtrDayDto): string {
 
 /** `start` opens someone's month (from the attendance summary). */
 export function DtrPage({ start }: { start?: { who: string; month: string } }) {
-  const { me, boot, has } = useSession();
-  const hr = has('HR', 'ADMIN');
+  const { me, boot, roles } = useSession();
+  // The DTR officer sees and fixes anyone's DTR; the viewer only looks.
+  const hr = seesDtr(roles);
+  const canFix = isDtrOfficer(roles);
   const [month, setMonth] = useState(start?.month ?? boot.today.slice(0, 7));
   const [who, setWho] = useState(start?.who ?? 'me');
   const [fixing, setFixing] = useState<DtrDayDto | null>(null);
@@ -194,7 +197,7 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
                   <th>PM out</th>
                   <th>Undertime (h:mm)</th>
                   <th>Remarks</th>
-                  {hr && <th aria-label="Fix" />}
+                  {canFix && <th aria-label="Fix" />}
                 </tr>
               </thead>
               <tbody>
@@ -209,7 +212,7 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
                     <td>{punch(day, 'pmOut')}</td>
                     <td>{hoursMinutes(day.lateMinutes + day.undertimeMinutes)}</td>
                     <td className={`small ${day.status === 'ABSENT' || day.status === 'INCOMPLETE' || day.late ? 'neg' : 'muted'}`}>{remarks(day)}</td>
-                    {hr && (
+                    {canFix && (
                       <td>
                         <button className="btn" style={{ minWidth: 0 }} onClick={() => setFixing(day)}>
                           Fix
@@ -222,7 +225,7 @@ export function DtrPage({ start }: { start?: { who: string; month: string } }) {
             </table>
           </div>
           {fixing && <FixPunchesModal employeeId={d.employeeId} day={fixing} onClose={() => setFixing(null)} onSaved={dtr.reload} />}
-          <TravelMarks employeeId={employeeId} marks={d.marks} onChanged={dtr.reload} />
+          <TravelMarks employeeId={employeeId} marks={d.marks} onChanged={dtr.reload} canEdit={!employeeId || canFix} />
         </>
       )}
     </>
@@ -291,7 +294,7 @@ const blankMark = (today: string): SaveTravelMarkInput => ({ kind: 'TRAVEL_ORDER
 const markDays = (m: TravelMarkDto) => (m.dateFrom === m.dateTo ? formatInclusiveDates([m.dateFrom]) : `${formatInclusiveDates([m.dateFrom])} to ${formatInclusiveDates([m.dateTo])}`);
 
 /** Travel Orders and Locator Slips (pass slips): type the number and the days out of the office. No approval. */
-function TravelMarks(props: { employeeId?: string; marks: TravelMarkDto[]; onChanged: () => void }) {
+function TravelMarks(props: { employeeId?: string; marks: TravelMarkDto[]; onChanged: () => void; canEdit: boolean }) {
   const { boot } = useSession();
   const toast = useToast();
   const [form, setForm] = useState<SaveTravelMarkInput | null>(null);
@@ -332,16 +335,18 @@ function TravelMarks(props: { employeeId?: string; marks: TravelMarkDto[]; onCha
         <h2 className="section-title" style={{ border: 0, margin: 0 }}>
           Travel Orders and Locator Slips
         </h2>
-        <button
-          className="btn"
-          onClick={() => {
-            setErrs({});
-            setErr('');
-            setForm(blankMark(boot.today));
-          }}
-        >
-          Add Travel Order / Locator Slip
-        </button>
+        {props.canEdit && (
+          <button
+            className="btn"
+            onClick={() => {
+              setErrs({});
+              setErr('');
+              setForm(blankMark(boot.today));
+            }}
+          >
+            Add Travel Order / Locator Slip
+          </button>
+        )}
       </div>
       {err && !form && <div className="form-err">{err}</div>}
       <div className="card table-wrap">
@@ -356,7 +361,7 @@ function TravelMarks(props: { employeeId?: string; marks: TravelMarkDto[]; onCha
                 <th>Dates</th>
                 <th>Part</th>
                 <th>Purpose</th>
-                <th aria-label="Remove" />
+                {props.canEdit && <th aria-label="Remove" />}
               </tr>
             </thead>
             <tbody>
@@ -367,11 +372,13 @@ function TravelMarks(props: { employeeId?: string; marks: TravelMarkDto[]; onCha
                   <td>{markDays(m)}</td>
                   <td>{DAY_PART_LABELS[m.part]}</td>
                   <td>{m.purpose}</td>
-                  <td>
-                    <button className="btn" style={{ minWidth: 0 }} onClick={() => void remove(m.markId)}>
-                      Remove
-                    </button>
-                  </td>
+                  {props.canEdit && (
+                    <td>
+                      <button className="btn" style={{ minWidth: 0 }} onClick={() => void remove(m.markId)}>
+                        Remove
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -464,6 +471,10 @@ function MatchBadge({ person, choice }: { person: BiometricPersonPreview; choice
 }
 
 export function BiometricUploadPage() {
+  const { roles } = useSession();
+  const canUpload = isDtrOfficer(roles);
+  // Adding staff is the system administrator's job (Ace, 2026-12-18).
+  const canAddPeople = roles.has('ADMIN');
   const toast = useToast();
   const people = usePeople(true);
   const uploads = useLoad(() => api('api_listUploads'));
@@ -542,6 +553,7 @@ export function BiometricUploadPage() {
           </p>
         </div>
       </div>
+      {canUpload && (
       <div className="card card-pad">
         <div className="actions" style={{ alignItems: 'center' }}>
           <label className="btn primary">
@@ -564,6 +576,7 @@ export function BiometricUploadPage() {
           times the new file leaves blank are kept, and days HR fixed by hand are not changed.
         </p>
       </div>
+      )}
       {fileProblems.length > 0 && (
         <div className="notice" style={{ marginTop: 12 }}>
           {rows.length > 0 ? `${fileProblems.length} line(s) could not be read and are left out:` : 'The file could not be read:'}
@@ -611,7 +624,7 @@ export function BiometricUploadPage() {
                       ) : (
                         <select aria-label={`Person for AC-No. ${p.acNo}`} value={choices[p.acNo] ?? ''} onChange={(e) => setChoices({ ...choices, [p.acNo]: e.target.value })}>
                           <option value="">Skip (not in the app)</option>
-                          <option value={NEW_PERSON}>+ Add as new person: {p.nameInFile}</option>
+                          {canAddPeople && <option value={NEW_PERSON}>+ Add as new person: {p.nameInFile}</option>}
                           {people.map((o) => (
                             <option key={o.value} value={o.value}>
                               {o.label}
@@ -631,7 +644,12 @@ export function BiometricUploadPage() {
               </tbody>
             </table>
           </div>
-          {!saved && skipped.length > 0 && (
+          {!saved && skipped.length > 0 && !canAddPeople && (
+            <p className="small muted" style={{ marginTop: 8 }}>
+              Someone is not in the app yet? Ask the system administrator to add them under People, then upload again.
+            </p>
+          )}
+          {!saved && skipped.length > 0 && canAddPeople && (
             <div className="actions" style={{ marginTop: 8 }}>
               <button className="btn" type="button" onClick={() => setChoices({ ...choices, ...Object.fromEntries(skipped.map((p) => [p.acNo, NEW_PERSON])) })}>
                 Add all {skipped.length} skipped as new people
@@ -698,7 +716,7 @@ export function BiometricUploadPage() {
 // ---------------------------------------------------------------- Attendance summary
 
 export function AttendanceSummaryPage({ onOpen }: { onOpen: (who: string, month: string) => void }) {
-  const { boot } = useSession();
+  const { boot, roles } = useSession();
   const toast = useToast();
   const [month, setMonth] = useState(boot.today.slice(0, 7));
   const summary = useLoad(() => (validMonth(month) ? api('api_attendanceSummary', { month }) : Promise.resolve(null)), [month]);
@@ -743,9 +761,11 @@ export function AttendanceSummaryPage({ onOpen }: { onOpen: (who: string, month:
             }}
           />
         </Field>
-        <button className="btn primary" disabled={!summary.data || busy || toSend.length === 0} onClick={() => void send()}>
-          {busy ? 'Sending…' : `Send late and undertime to leave credits (${toSend.length})`}
-        </button>
+        {isDtrOfficer(roles) && (
+          <button className="btn primary" disabled={!summary.data || busy || toSend.length === 0} onClick={() => void send()}>
+            {busy ? 'Sending…' : `Send late and undertime to leave credits (${toSend.length})`}
+          </button>
+        )}
       </div>
       {err && <div className="form-err">{err}</div>}
       {sent && (

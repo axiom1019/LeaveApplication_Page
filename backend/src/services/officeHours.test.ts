@@ -38,9 +38,10 @@ describe('office hours memos', () => {
 
   it('sets 8:00 to 5:00 on the DTR for everyone on the memo dates; HR adds and removes memos', () => {
     const deps = seededDeps({ nowMs: NOW });
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     const p = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.employeeId === deps.ids.staff)!;
     ok(endpoints.api_saveEmployee(deps, { ...p, workSchedule: 'COMPRESSED' }));
+    as(deps, PEOPLE.hr);
     const rows = [...day('7', '2026-11-26', '07:55', '12:00', '12:40', '17:00'), ...day('7', '2026-11-27', '08:05', '12:00', '12:40', '17:00')];
     ok(endpoints.api_uploadAttendance(deps, { apply: true, fileName: 'r.xls', rows, links: [{ acNo: '7', employeeId: deps.ids.staff }] }));
 

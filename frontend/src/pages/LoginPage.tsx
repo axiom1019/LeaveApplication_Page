@@ -86,7 +86,7 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
         >
           <Field
             label="Your registered email"
-            hint="Use your dhsud.gov.ph address or the personal email HR registered. We email you a 6-digit code."
+            hint={`Use your dhsud.gov.ph address or the personal email that was registered for you. We email you a 6-digit code. Not registered yet? Contact the system administrator, ${SYSTEM_ADMIN}.`}
           >
             <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
@@ -101,7 +101,10 @@ export function LoginPage(props: { googleEmail: string; denied: boolean; onSigne
             void verify();
           }}
         >
-          <div className="notice info">If {email} is registered, a 6-digit code is on its way. It works for 10 minutes.</div>
+          <div className="notice info">
+            If {email} is registered, a 6-digit code is on its way. It works for 10 minutes. No code? Your email may not be registered: contact the system
+            administrator, <b>{SYSTEM_ADMIN}</b>.
+          </div>
           <Field label="Sign-in code">
             <input
               type="text"

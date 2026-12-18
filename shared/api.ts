@@ -64,6 +64,8 @@ export interface Me {
   /** The person's work schedule changes (their usual schedule is employee.workSchedule). */
   scheduleChanges: ScheduleChange[];
   isOwner: boolean;
+  /** What the person may do: their roles, with the office account's VIEWER (or ADMIN on a new install). */
+  roles: Role[];
   /** Signs something: has a signatory role, chairs a division, or has been named OIC. */
   isSignatory: boolean;
   canFile: boolean;

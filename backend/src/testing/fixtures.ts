@@ -35,7 +35,7 @@ export function seededDeps(opts: { nowMs?: number; yearlyHolidays?: boolean } = 
     ok(endpoints.api_saveEmployee(deps, { email, lastName: last, firstName: first, middleName: 'Santos', divisionId, position, salary: '45,000', employmentType, roles, isActive: true })).employeeId;
   const ids = {
     owner: toEmployee(deps.db.get().readAll('Employees')[0]!).employeeId,
-    hr: add(PEOPLE.hr, 'Reyes', 'Hazel', 'Administrative Officer IV', ['HR'], ord.divisionId),
+    hr: add(PEOPLE.hr, 'Reyes', 'Hazel', 'Administrative Officer IV', ['LEAVE_REGULAR', 'LEAVE_COS', 'DTR', 'SCHEDULES'], ord.divisionId),
     chief: add(PEOPLE.chief, 'Dela Cruz', 'Juan', 'Chief, Technical Services Division', []),
     ao: add(PEOPLE.ao, 'Garcia', 'Ana', 'Supervising Administrative Officer', ['SUPERVISING_AO'], ord.divisionId),
     rd: add(PEOPLE.rd, 'Mendoza', 'Ramon', 'Regional Director', ['REGIONAL_DIRECTOR'], ord.divisionId),

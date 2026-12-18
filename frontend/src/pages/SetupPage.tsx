@@ -6,18 +6,19 @@ import { formatLongDate } from '@shared/dates';
 import { api, errorText, fieldErrors } from '../api/client';
 import { Field, Loading, Modal, useLoad, useToast } from '../components/ui';
 import { useSession } from '../session';
+import { isLeaveOfficer, isScheduleOfficer, seesSchedules } from '@shared/access';
 
 type Tab = 'divisions' | 'holidays' | 'oic' | 'settings' | 'audit';
 
 export function SetupPage() {
-  const { has, boot } = useSession();
-  const hr = has('HR', 'ADMIN');
+  const { has, roles } = useSession();
+  const admin = has('ADMIN', 'VIEWER');
   const tabs: [Tab, string, boolean][] = [
-    ['divisions', 'Divisions', hr],
-    ['holidays', 'Holidays', hr],
-    ['oic', 'OIC Regional Director', hr || has('REGIONAL_DIRECTOR')],
-    ['settings', 'Settings', hr],
-    ['audit', 'Audit log', hr],
+    ['divisions', 'Divisions', admin],
+    ['holidays', 'Holidays', seesSchedules(roles)],
+    ['oic', 'OIC Regional Director', admin || has('REGIONAL_DIRECTOR') || isLeaveOfficer(roles)],
+    ['settings', 'Settings', admin],
+    ['audit', 'Audit log', admin],
   ];
   const visible = tabs.filter((t) => t[2]);
   const [tab, setTab] = useState<Tab>(visible[0]?.[0] ?? 'oic');
@@ -50,6 +51,7 @@ function useEmployees() {
 }
 
 function Divisions() {
+  const canEdit = useSession().has('ADMIN');
   const list = useLoad(() => api('api_listDivisions'));
   const people = useEmployees();
   const [edit, setEdit] = useState<DivisionDto | 'new' | null>(null);
@@ -73,9 +75,11 @@ function Divisions() {
                   <td>{d.name}</td>
                   <td>{d.noChief ? <span className="muted">No chief: leave goes to the RD</span> : d.chiefName || <span className="muted">Not set</span>}</td>
                   <td>
-                    <button className="btn" onClick={() => setEdit(d)}>
-                      Edit
-                    </button>
+                    {canEdit && (
+                      <button className="btn" onClick={() => setEdit(d)}>
+                        Edit
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -85,12 +89,14 @@ function Divisions() {
           <Loading error={list.error} />
         )}
       </div>
-      <div style={{ marginTop: 12 }}>
-        <button className="btn" onClick={() => setEdit('new')}>
-          <Plus size={16} aria-hidden />
-          Add division
-        </button>
-      </div>
+      {canEdit && (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn" onClick={() => setEdit('new')}>
+            <Plus size={16} aria-hidden />
+            Add division
+          </button>
+        </div>
+      )}
       {edit && <DivisionForm d={edit === 'new' ? null : edit} people={people.data ?? []} onClose={() => setEdit(null)} onSaved={() => (setEdit(null), list.reload())} />}
     </>
   );
@@ -162,6 +168,7 @@ function DivisionForm(props: { d: DivisionDto | null; people: EmployeeDto[]; onC
 }
 
 function Holidays() {
+  const canEdit = isScheduleOfficer(useSession().roles);
   const list = useLoad(() => api('api_listHolidays'));
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [date, setDate] = useState('');
@@ -202,11 +209,15 @@ function Holidays() {
           }
         }}
       >
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" required />
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Holiday name" aria-label="Holiday name" required />
-        <button className="btn primary" type="submit">
-          Add
-        </button>
+        {canEdit && (
+          <>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" required />
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Holiday name" aria-label="Holiday name" required />
+            <button className="btn primary" type="submit">
+              Add
+            </button>
+          </>
+        )}
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year" style={{ marginLeft: 'auto' }}>
           {years.map((y) => (
             <option key={y} value={y}>
@@ -226,7 +237,7 @@ function Holidays() {
                   {h.removed && <span className="badge-warn">Not a holiday in {year}</span>}
                 </td>
                 <td style={{ textAlign: 'right' }}>
-                  {h.removed ? (
+                  {!canEdit ? null : h.removed ? (
                     <button className="btn" onClick={() => toggle(h.date)}>
                       Turn back on
                     </button>

@@ -17,7 +17,8 @@ import users from 'react-useanimations/lib/users';
 import fileText from 'react-useanimations/lib/fileText';
 import uploadCloud from 'react-useanimations/lib/uploadCloud';
 import activity from 'react-useanimations/lib/activity';
-import { APP_FULL_NAME, APP_NAME, ROLE_LABELS } from '@shared/constants';
+import { APP_FULL_NAME, APP_NAME, ROLE_LABELS, type Role } from '@shared/constants';
+import { isLeaveOfficer, seesDtr, seesLeave, seesSchedules } from '@shared/access';
 import seal from './assets/seal.png';
 import { AnimatedIcon, type AnimatedIconData } from './components/AnimatedIcon';
 import { Centered, Loading } from './components/ui';
@@ -68,15 +69,15 @@ export function App() {
 
   const ctx = useMemo<SessionCtx | null>(() => {
     if (!state?.me || !boot) return null;
-    const roles = new Set<string>(state.me.employee.roles);
-    if (state.me.isOwner) roles.add('ADMIN');
+    const roles = new Set<Role>(state.me.roles);
     return {
       me: state.me,
       boot,
       environment: state.environment,
       privacy: state.privacy,
       refreshMe: () => void load(),
-      has: (...r: string[]) => r.some((x) => roles.has(x)),
+      has: (...r: string[]) => r.some((x) => roles.has(x as Role)),
+      roles,
     };
   }, [state, boot, load]);
 
@@ -94,20 +95,20 @@ export function App() {
   if (!ctx) return <Loading />;
 
   const { me, has } = ctx;
-  const hr = has('HR', 'ADMIN');
+  const { roles } = ctx;
   const sections: [Page, string, boolean, number?][] = [
     ['mine', 'My leave', true],
     ['dtr', 'My DTR', true],
     ['inbox', 'For my action', me.isSignatory || me.inboxCount > 0, me.inboxCount],
-    ['all', 'All applications', hr],
-    ['calendar', 'Leave calendar', hr || has('REGIONAL_DIRECTOR')],
-    ['credits', 'Leave credits', hr || has('SUPERVISING_AO')],
-    ['schedules', 'Work schedules', hr],
-    ['biometrics', 'Upload biometrics', hr],
-    ['attendance', 'Attendance summary', hr],
-    ['people', 'People', hr],
-    ['import', 'Import staff', hr],
-    ['setup', 'Setup', hr || has('REGIONAL_DIRECTOR')],
+    ['all', 'All applications', seesLeave(roles)],
+    ['calendar', 'Leave calendar', seesLeave(roles) || has('REGIONAL_DIRECTOR')],
+    ['credits', 'Leave credits', seesLeave(roles) || has('SUPERVISING_AO')],
+    ['schedules', 'Work schedules', seesSchedules(roles)],
+    ['biometrics', 'Upload biometrics', seesDtr(roles)],
+    ['attendance', 'Attendance summary', seesDtr(roles)],
+    ['people', 'People', has('ADMIN')],
+    ['import', 'Import staff', has('ADMIN')],
+    ['setup', 'Setup', has('ADMIN', 'VIEWER', 'REGIONAL_DIRECTOR') || isLeaveOfficer(roles) || seesSchedules(roles)],
     ['signature', 'My e-signature', true],
     ['profile', 'My profile', true],
   ];
