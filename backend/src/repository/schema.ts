@@ -37,7 +37,11 @@ export const TABLES = {
   },
   /** removed = '1': a yearly holiday (shared/holidays.ts) that is not a holiday that year. */
   Holidays: { id: 'date', columns: ['date', 'name', 'removed'] },
-  LeaveCredits: { id: 'employee_id', columns: ['employee_id', 'as_of', 'vl_balance', 'sl_balance', 'updated_by', 'updated_at'] },
+  LeaveCredits: {
+    id: 'employee_id',
+    // spl_left / fl_left / wellness_left: days of that year's allowance still left on as_of (from HR's summary); blank = not given.
+    columns: ['employee_id', 'as_of', 'vl_balance', 'sl_balance', 'updated_by', 'updated_at', 'spl_left', 'fl_left', 'wellness_left'],
+  },
   CocEntries: {
     id: 'entry_id',
     columns: ['entry_id', 'employee_id', 'earned_on', 'hours', 'reference', 'created_by', 'created_at', 'deleted_at', 'overtime_hours', 'rate', 'note'],

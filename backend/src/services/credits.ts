@@ -159,6 +159,30 @@ export const tardinessDays = (minutes: number) => round(minutes / 60 / 8);
 export const ctoHours = (a: Application) => a.details.hours ?? a.workingDays * CREDIT_RULES.hoursPerDay;
 const hoursOf = (apps: Application[]) => apps.reduce((n, a) => n + ctoHours(a), 0);
 
+type YearlyCode = 'SPL' | 'FL' | 'WELLNESS';
+const YEARLY: Record<YearlyCode, { field: string; allowance: number }> = {
+  SPL: { field: 'spl_left', allowance: CREDIT_RULES.splDays },
+  FL: { field: 'fl_left', allowance: CREDIT_RULES.forcedLeaveDays },
+  WELLNESS: { field: 'wellness_left', allowance: CREDIT_RULES.wellnessDays },
+};
+const leftOf = (row: Record<string, string> | null | undefined, field: string): number | null => {
+  const v = (row?.[field] ?? '').trim();
+  return v === '' || Number.isNaN(Number(v)) ? null : Number(v);
+};
+
+/**
+ * What HR's summary says was already used of a yearly allowance (SPL, forced leave, wellness) by the leave
+ * card date, for that year only (Ace, 2026-12-18). Leave in the app on or before that date is already in it,
+ * so only leave after it counts on top. null = no summary figure for this year: count every leave in the app.
+ */
+export function yearlyOpening(db: Db, employeeId: string, code: YearlyCode, year: string): { asOf: string; usedBefore: number } | null {
+  const row = db.findOne('LeaveCredits', 'employee_id', employeeId);
+  const asOf = row?.as_of ?? '';
+  const left = leftOf(row, YEARLY[code].field);
+  if (!asOf || left === null || asOf.slice(0, 4) !== year) return null;
+  return { asOf, usedBefore: round(Math.max(0, YEARLY[code].allowance - left)) };
+}
+
 function line(code: CreditLine['code'], label: string, earned: number, used: number, onHold: number, note = ''): CreditLine {
   return { code, label, earned: round(earned), used: round(used), onHold: round(onHold), available: round(earned - used - onHold), note };
 }
@@ -185,7 +209,14 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
   // "Earned" is what is still usable plus what was used, so earned − used = unexpired COC left.
   const ctoLine = line('CTO', 'Compensatory Time-Off (CTO)', (liveHours + usedHours) / h, usedHours / h, hoursOf(of(held, 'CTO')) / h, `${round(liveHours)} hours of unexpired COC left (${h} hours = 1 day). COCs lapse after December 31 of the year after they are earned.`);
 
-  const wellnessLine = line('WELLNESS', 'Wellness Leave', CREDIT_RULES.wellnessDays, days(of(approved, 'WELLNESS').filter(inYear)), days(of(held, 'WELLNESS').filter(inYear)), `${CREDIT_RULES.wellnessDays} days for ${year}, not carried over`);
+  /** A yearly allowance line, starting from HR's summary figure when there is one for this year. */
+  const yearly = (code: YearlyCode, label: string, count: (apps: Application[]) => number, note: string) => {
+    const opening = yearlyOpening(db, e.employeeId, code, year);
+    const counted = (a: Application) => inYear(a) && (!opening || (a.dates[0] ?? a.filedOn) > opening.asOf);
+    const from = opening ? ` ${round(YEARLY[code].allowance - opening.usedBefore)} left as of ${formatLongDate(opening.asOf)} (leave card).` : '';
+    return line(code, label, YEARLY[code].allowance, (opening?.usedBefore ?? 0) + count(of(approved, code).filter(counted)), count(of(held, code).filter(counted)), `${note}${from}`);
+  };
+  const wellnessLine = yearly('WELLNESS', 'Wellness Leave', days, `${CREDIT_RULES.wellnessDays} days for ${year}, not carried over.`);
 
   if (e.employmentType === 'COS') {
     lines.push(
@@ -219,8 +250,8 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
     lines.push(
       line('VL', 'Vacation Leave', asOf ? vlBalance + months * CREDIT_RULES.monthlyAccrual : 0, creditDays(of(approved, 'VL', 'FL').filter(after)) + lateDays + overUsed, creditDays(of(held, 'VL', 'FL').filter(after)) + overHeld, `${earning(vlBalance)}. Includes forced leave${lateDays ? ` and ${lateDays} day${lateDays === 1 ? '' : 's'} for late and undertime` : ''}.${fromSl}${perDay}`),
       line('SL', 'Sick Leave', slEarned, slUsed, slHeld, `${earning(slBalance)}. ${SL_FROM_VL}${perDay}`),
-      line('FL', 'Mandatory/Forced Leave', CREDIT_RULES.forcedLeaveDays, creditDays(of(approved, 'FL').filter(inYear)), creditDays(of(held, 'FL').filter(inYear)), `${CREDIT_RULES.forcedLeaveDays} days to take in ${year}, taken from vacation leave`),
-      line('SPL', 'Special Privilege Leave', CREDIT_RULES.splDays, days(of(approved, 'SPL').filter(inYear)), days(of(held, 'SPL').filter(inYear)), `${CREDIT_RULES.splDays} days for ${year}, not carried over`),
+      yearly('FL', 'Mandatory/Forced Leave', creditDays, `${CREDIT_RULES.forcedLeaveDays} days to take in ${year}, taken from vacation leave.`),
+      yearly('SPL', 'Special Privilege Leave', days, `${CREDIT_RULES.splDays} days for ${year}, not carried over.`),
     );
     if (e.soloParent) {
       lines.push(line('SOLO', 'Solo Parent Leave', CREDIT_RULES.soloParentDays, days(of(approved, 'SOLO').filter(inYear)), days(of(held, 'SOLO').filter(inYear)), `${CREDIT_RULES.soloParentDays} days for ${year} (RA 8972), not carried over`));
@@ -236,6 +267,9 @@ export function creditsFor(db: Db, e: Employee, divisions: Map<string, Division>
     asOf,
     vlBalance,
     slBalance,
+    splLeft: leftOf(row, 'spl_left'),
+    flLeft: leftOf(row, 'fl_left'),
+    wellnessLeft: leftOf(row, 'wellness_left'),
     lines,
   };
 }
@@ -273,14 +307,29 @@ export function listCredits(deps: Deps, c: Caller): CreditsDto[] {
     .sort((a, b) => a.divisionName.localeCompare(b.divisionName) || a.employeeName.localeCompare(b.employeeName));
 }
 
-export function saveCredits(deps: Deps, c: Caller, input: { employeeId: string; asOf: string; vlBalance: number; slBalance: number }): CreditsDto[] {
+export function saveCredits(
+  deps: Deps,
+  c: Caller,
+  input: { employeeId: string; asOf: string; vlBalance: number; slBalance: number; splLeft?: number | null; flLeft?: number | null; wellnessLeft?: number | null },
+): CreditsDto[] {
   canManage(deps, c, input.employeeId);
   deps.lock.run(() => {
     const db = deps.db.get();
     if (!db.findOne('Employees', 'employee_id', input.employeeId)) throw new AppError('NOT_FOUND', 'Employee not found.');
     const badAsOf = asOfProblem(input.asOf, today(deps));
     if (badAsOf) throw new AppError('VALIDATION', badAsOf, { fields: { asOf: badAsOf } });
-    const row = { employee_id: input.employeeId, as_of: input.asOf, vl_balance: String(input.vlBalance), sl_balance: String(input.slBalance), updated_by: c.employee.employeeId, updated_at: new Date(deps.nowMs()).toISOString() };
+    const left = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+    const row = {
+      employee_id: input.employeeId,
+      as_of: input.asOf,
+      vl_balance: String(input.vlBalance),
+      sl_balance: String(input.slBalance),
+      spl_left: left(input.splLeft),
+      fl_left: left(input.flLeft),
+      wellness_left: left(input.wellnessLeft),
+      updated_by: c.employee.employeeId,
+      updated_at: new Date(deps.nowMs()).toISOString(),
+    };
     if (db.findOne('LeaveCredits', 'employee_id', input.employeeId)) db.replace('LeaveCredits', input.employeeId, row);
     else db.append('LeaveCredits', row);
     audit(deps, c.employee.employeeId, c.email, 'SAVE_CREDITS', input.employeeId, input);

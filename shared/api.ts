@@ -239,6 +239,10 @@ export interface CreditsDto {
   asOf: string;
   vlBalance: number;
   slBalance: number;
+  /** Days of the yearly SPL, forced leave and wellness allowance left on asOf (HR's summary); null = not given. */
+  splLeft: number | null;
+  flLeft: number | null;
+  wellnessLeft: number | null;
   lines: CreditLine[];
 }
 
@@ -280,6 +284,9 @@ export interface ImportStaffRow {
   schedule?: string;
   soloParent?: string;
   cocHours?: string;
+  splLeft?: string;
+  flLeft?: string;
+  wellnessLeft?: string;
 }
 
 /** api_exportData: the JSON file saved in the private "Data exports" Drive folder, and the rows per tab. */

@@ -182,6 +182,10 @@ export const saveCreditsInput = z.object({
   asOf: isoDate,
   vlBalance: z.number().min(0).max(10_000),
   slBalance: z.number().min(0).max(10_000),
+  // Days of the yearly allowance left on asOf; null or missing = not given (the full allowance).
+  splLeft: z.number().min(0).max(3).nullable().optional(),
+  flLeft: z.number().min(0).max(5).nullable().optional(),
+  wellnessLeft: z.number().min(0).max(5).nullable().optional(),
 });
 
 export const employeeRef = z.object({ employeeId: id });
@@ -218,7 +222,7 @@ export const importStaffInput = z.object({
     .array(
       z.object({
         lastName: cell, firstName: cell, middleName: cell, email: cell, division: cell, position: cell, salary: cell, employmentType: cell,
-        vlBalance: cell, slBalance: cell, asOf: cell, schedule: cell, soloParent: cell, cocHours: cell,
+        vlBalance: cell, slBalance: cell, asOf: cell, schedule: cell, soloParent: cell, cocHours: cell, splLeft: cell, flLeft: cell, wellnessLeft: cell,
       }),
     )
     .min(1, 'The file has no rows')

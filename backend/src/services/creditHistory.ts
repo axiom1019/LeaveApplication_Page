@@ -15,7 +15,7 @@ import { formatLongDate, manilaDate } from '@shared/dates';
 import { CREDIT_RULES } from '@shared/leaveTypes';
 import type { Db, Deps } from '../platform/types';
 import type { Caller } from './auth';
-import { canView, cocEntries, cocLedger, creditsFor, ctoHours, tardinessDays, tardinessEntries } from './credits';
+import { canView, yearlyOpening, cocEntries, cocLedger, creditsFor, ctoHours, tardinessDays, tardinessEntries } from './credits';
 import { AppError } from './errors';
 import { loadDivisions, loadEmployees, toApplication, type Application, type Employee } from './model';
 
@@ -130,10 +130,15 @@ function cardHistory(db: Db, e: Employee, asOf: string, vlBalance: number, slBal
 }
 
 /** A yearly allowance (FL, SPL, solo parent, wellness): the allowance on January 1, less leave that year. */
-function yearlyHistory(code: string, allowance: number, counted: Application[], year: string): Entry[] {
+function yearlyHistory(code: string, allowance: number, counted: Application[], year: string, opening: { asOf: string; usedBefore: number } | null = null): Entry[] {
   const entries = [earn(`${year}-01-01`, `Allowance for ${year}`, allowance)];
+  // HR's summary already covers leave up to its date (Ace, 2026-12-18).
+  if (opening) {
+    entries.push({ date: opening.asOf, order: DEDUCT, description: `Used by ${formatLongDate(opening.asOf)} (leave card)`, reference: '', amount: -opening.usedBefore, onHold: false });
+  }
   for (const a of counted) {
-    if (a.leaveType !== code || (a.dates[0] ?? a.filedOn).slice(0, 4) !== year) continue;
+    const day = a.dates[0] ?? a.filedOn;
+    if (a.leaveType !== code || day.slice(0, 4) !== year || (opening && day <= opening.asOf)) continue;
     entries.push(code === 'FL' ? leaveEntry(a, a.creditDays, ', also taken from vacation leave') : leaveEntry(a, a.workingDays));
   }
   return entries;
@@ -177,10 +182,10 @@ export function historyFor(db: Db, e: Employee, today: string): CreditHistoryDto
     const entries: Record<string, () => Entry[]> = {
       VL: () => card.vl,
       SL: () => card.sl,
-      FL: () => yearlyHistory('FL', CREDIT_RULES.forcedLeaveDays, counted, year),
-      SPL: () => yearlyHistory('SPL', CREDIT_RULES.splDays, counted, year),
+      FL: () => yearlyHistory('FL', CREDIT_RULES.forcedLeaveDays, counted, year, yearlyOpening(db, e.employeeId, 'FL', year)),
+      SPL: () => yearlyHistory('SPL', CREDIT_RULES.splDays, counted, year, yearlyOpening(db, e.employeeId, 'SPL', year)),
       SOLO: () => yearlyHistory('SOLO', CREDIT_RULES.soloParentDays, counted, year),
-      WELLNESS: () => yearlyHistory('WELLNESS', CREDIT_RULES.wellnessDays, counted, year),
+      WELLNESS: () => yearlyHistory('WELLNESS', CREDIT_RULES.wellnessDays, counted, year, yearlyOpening(db, e.employeeId, 'WELLNESS', year)),
       CTO: () => ctoHistory(db, e, counted, today),
     };
     const note =
