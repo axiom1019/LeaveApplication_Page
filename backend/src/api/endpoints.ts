@@ -14,6 +14,7 @@ import * as apps from '../services/applications';
 import * as att from '../services/attendance';
 import { listAudit } from '../services/audit';
 import * as credits from '../services/credits';
+import * as creditHistory from '../services/creditHistory';
 import { currentCaller, findActiveEmployeeByEmail, requestCode, requireCaller, requireRole, signOut, verifyCode, type Caller } from '../services/auth';
 import { AppError, isAppError } from '../services/errors';
 import { activeSignatures, employeeDto, loadScheduleChanges } from '../services/model';
@@ -193,6 +194,9 @@ export const endpoints: Endpoints = {
   api_saveCoc: authed('api_saveCoc', (deps, c, input) => credits.saveCoc(deps, c, parse(S.saveCocInput, input))),
   api_deleteCoc: authed('api_deleteCoc', (deps, c, input) => credits.deleteCoc(deps, c, parse(S.deleteCocInput, input).entryId)),
   api_myCoc: authed('api_myCoc', (deps, c) => credits.myCoc(deps, c)),
+  api_myCreditHistory: authed('api_myCreditHistory', (deps, c) => creditHistory.myCreditHistory(deps, c)),
+  api_leaveAppliedOf: authed('api_leaveAppliedOf', (deps, c, input) => creditHistory.appliedOf(deps, c, parse(S.employeeRef, input).employeeId)),
+  api_creditHistory: authed('api_creditHistory', (deps, c, input) => creditHistory.creditHistory(deps, c, parse(S.employeeRef, input).employeeId)),
   api_myCocCertificates: authed('api_myCocCertificates', (deps, c) => credits.myCertificates(deps, c)),
   api_listCocCertificates: authed('api_listCocCertificates', (deps, c, input) => credits.listCertificates(deps, c, parse(S.employeeRef, input).employeeId)),
   api_cocCertificateHtml: authed('api_cocCertificateHtml', (deps, c, input) => {

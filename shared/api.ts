@@ -307,6 +307,32 @@ export interface TardinessDto {
   days: number;
 }
 
+/**
+ * One transaction in a leave credit's history: what was earned or deducted on a date, and what was left
+ * after it. Figures are working days (CTO too: 8 COC hours make a day). Leave filed and not yet decided
+ * is on hold: it already counts against the balance, as it does in the credits table.
+ */
+export interface CreditTransaction {
+  date: string;
+  description: string;
+  /** The leave application number; '' if none. */
+  reference: string;
+  earned: number;
+  deducted: number;
+  /** What is left after this transaction. */
+  balance: number;
+  onHold: boolean;
+}
+
+/** Transaction details: one entry per line of the credits table, same order. */
+export interface CreditHistoryDto {
+  code: CreditLine['code'];
+  label: string;
+  /** Where the history starts (e.g. "From the leave card balance as of ..."). */
+  note: string;
+  transactions: CreditTransaction[];
+}
+
 export interface CocDto {
   entryId: string;
   employeeId: string;
@@ -403,6 +429,9 @@ export interface ApiContract {
   api_saveCoc: [In<typeof S.saveCocInput>, CocDto[]];
   api_deleteCoc: [In<typeof S.deleteCocInput>, CocDto[]];
   api_myCoc: [Empty, CocDto[]];
+  api_myCreditHistory: [Empty, CreditHistoryDto[]];
+  api_creditHistory: [In<typeof S.employeeRef>, CreditHistoryDto[]];
+  api_leaveAppliedOf: [In<typeof S.employeeRef>, ApplicationSummary[]];
   api_myCocCertificates: [Empty, CocCertificateDto[]];
   api_listCocCertificates: [In<typeof S.employeeRef>, CocCertificateDto[]];
   api_cocCertificateHtml: [In<typeof S.cocCertificateRef>, { html: string; fileName: string }];

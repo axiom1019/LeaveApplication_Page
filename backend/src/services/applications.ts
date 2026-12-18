@@ -516,10 +516,15 @@ export function fileLeave(deps: Deps, c: Caller, idempotencyKey: string, form: L
 }
 
 export function myApplications(deps: Deps, c: Caller): ApplicationSummary[] {
+  return applicationsOf(deps, c.employee.employeeId);
+}
+
+/** Every leave one person applied for, newest first (their own list, and the "Leave applied" tab). */
+export function applicationsOf(deps: Deps, employeeId: string): ApplicationSummary[] {
   const ctx = loadCtx(deps);
   return ctx.db
     .readAll('Applications')
-    .filter((r) => r.applicant_id === c.employee.employeeId)
+    .filter((r) => r.applicant_id === employeeId)
     .map((r) => summary(ctx, toApplication(r)))
     .sort((a, b) => b.applicationId.localeCompare(a.applicationId));
 }
