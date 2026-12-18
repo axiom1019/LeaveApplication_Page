@@ -44,7 +44,7 @@ describe('shared checks', () => {
 describe('the server refuses careless values', () => {
   it('import: the template sample row, letters for numbers, yes/no and the COC cap', () => {
     const deps = seededDeps({ nowMs: NOW });
-    deps.setActiveEmail(PEOPLE.hr);
+    deps.setActiveEmail(PEOPLE.owner);
     const base = { lastName: 'Santos', firstName: 'Maria', division: 'AFD', position: 'Clerk' };
     const rows = [
       { ...base, email: 'a@dhsud.gov.ph', salary: '35,000', vlBalance: '12.5', slBalance: '10.25', asOf: '2026-11-30', schedule: 'skeletal', soloParent: 'no' },

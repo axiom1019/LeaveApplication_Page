@@ -11,7 +11,8 @@ import { leaveType } from '@shared/leaveTypes';
 import { leaveDays } from '@shared/schedule';
 import type { Deps } from '../platform/types';
 import { loadCtx } from './applications';
-import { requireRole, type Caller } from './auth';
+import { requireAccess, type Caller } from './auth';
+import { seesLeave } from '@shared/access';
 import { loadScheduleChanges, toApplication, type Employee, loadHolidays } from './model';
 
 const SHOWN = new Set(['PENDING', 'FOR_FILING', 'FORWARDED', 'APPROVED']);
@@ -20,7 +21,7 @@ const sheetName = (e: Employee) => `${e.lastName.toUpperCase()}, ${e.firstName}$
 
 export function leaveCalendar(deps: Deps, c: Caller, month: string): LeaveCalendarDto {
   // HR and the administrator; the Regional Director may look too (opening an application stays HR's).
-  requireRole(c, 'HR', 'ADMIN', 'REGIONAL_DIRECTOR');
+  requireAccess(seesLeave(c.roles) || c.roles.has('REGIONAL_DIRECTOR'));
   const ctx = loadCtx(deps);
   const [y, m] = month.split('-').map(Number) as [number, number];
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { DivisionDto, EmployeeDto } from '@shared/api';
-import { ROLES, ROLE_LABELS, WORK_SCHEDULES, WORK_SCHEDULE_INFO, type PersonSchedule, type Role } from '@shared/constants';
+import { ROLES, ROLE_HINTS, ROLE_LABELS, WORK_SCHEDULES, WORK_SCHEDULE_INFO, type PersonSchedule, type Role } from '@shared/constants';
 import { api, errorText, fieldErrors } from '../api/client';
 import { Field, Loading, Modal, useLoad, useToast, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
@@ -258,7 +258,6 @@ function RemoveAccount(props: { person: EmployeeDto; onClose: () => void; onSave
 }
 
 function EmployeeForm(props: { person: EmployeeDto | null; divisions: DivisionDto[]; onClose: () => void; onSaved: () => void }) {
-  const { has } = useSession();
   const toast = useToast();
   const p = props.person;
   const [f, setF] = useState({
@@ -279,7 +278,6 @@ function EmployeeForm(props: { person: EmployeeDto | null; divisions: DivisionDt
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
-  const isAdmin = has('ADMIN');
 
   const save = async () => {
     setBusy(true);
@@ -364,26 +362,19 @@ function EmployeeForm(props: { person: EmployeeDto | null; divisions: DivisionDt
       )}
       <div className="section-title">Roles</div>
       <p className="small muted" style={{ marginBottom: 8 }}>
-        Everyone can file their own leave. The Division Chief signs for the division they are set as chief of (Settings → Divisions).
+        Everyone can file their own leave and see their own DTR. Tick every job this person does; one person can have more than one. The Division
+        Chief signs for the division they are set as chief of (Setup → Divisions).
       </p>
       <div className="type-grid">
-        {ROLES.filter((r) => r !== 'DIVISION_CHIEF' && r !== 'ADMIN').map((r) => {
-          const locked = r === 'HR' && !isAdmin;
-          return (
-            <label key={r} className="choice" style={locked ? { opacity: 0.6 } : undefined}>
-              <input
-                type="checkbox"
-                disabled={locked}
-                checked={f.roles.includes(r)}
-                onChange={(e) => set({ roles: e.target.checked ? [...f.roles, r] : f.roles.filter((x) => x !== r) })}
-              />
-              <span>
-                {ROLE_LABELS[r]}
-                {locked && <small>Only the administrator can change this.</small>}
-              </span>
-            </label>
-          );
-        })}
+        {ROLES.filter((r) => r !== 'DIVISION_CHIEF' && r !== 'ADMIN').map((r) => (
+          <label key={r} className="choice">
+            <input type="checkbox" checked={f.roles.includes(r)} onChange={(e) => set({ roles: e.target.checked ? [...f.roles, r] : f.roles.filter((x) => x !== r) })} />
+            <span>
+              {ROLE_LABELS[r]}
+              {ROLE_HINTS[r] && <small>{ROLE_HINTS[r]}</small>}
+            </span>
+          </label>
+        ))}
       </div>
       <label className="choice" style={{ marginTop: 14 }}>
         <input type="checkbox" checked={f.isActive} onChange={(e) => set({ isActive: e.target.checked })} />

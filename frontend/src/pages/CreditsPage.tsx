@@ -8,6 +8,7 @@ import { CocCertificates } from '../components/CocCertificates';
 import { CreditsTable, creditsCaption } from '../components/CreditsTable';
 import { Field, Loading, Modal, useLoad, DivisionTag } from '../components/ui';
 import { useSession } from '../session';
+import { managesLeaveOf } from '@shared/access';
 
 const avail = (c: CreditsDto, code: string) => c.lines.find((l) => l.code === code)?.available;
 const cell = (n: number | undefined) =>
@@ -133,7 +134,7 @@ export function CreditsPage() {
 }
 
 function CreditsDialog(props: { credits: CreditsDto; onClose: () => void; onChanged: (all?: CreditsDto[]) => void }) {
-  const canEdit = useSession().has('HR', 'ADMIN');
+  const canEdit = managesLeaveOf(useSession().roles, props.credits.employmentType);
   const [c, setC] = useState(props.credits);
   const [cocKey, setCocKey] = useState(0);
   const refresh = async () => {
@@ -160,7 +161,7 @@ function CreditsDialog(props: { credits: CreditsDto; onClose: () => void; onChan
         {creditsCaption(c)}
       </p>
       {c.employmentType !== 'COS' &&
-        (canEdit ? <BalanceForm credits={c} onSaved={refresh} /> : <p className="small muted">Only HR and the administrator can change balances.</p>)}
+        (canEdit ? <BalanceForm credits={c} onSaved={refresh} /> : <p className="small muted">Only the leave officer for this person's group can change balances.</p>)}
       {c.employmentType !== 'COS' && (
         <div style={{ marginTop: 24 }}>
           <TardinessLedger employeeId={c.employeeId} onChanged={refresh} canEdit={canEdit} />

@@ -6,7 +6,8 @@ import { manilaDate } from '@shared/dates';
 import type { RemoveEmployeeInput, SaveEmployeeInput, SaveMyProfileInput, SettingsInput } from '@shared/schemas';
 import type { Deps } from '../platform/types';
 import { audit } from './audit';
-import { requireRole, type Caller } from './auth';
+import { requireAccess, requireRole, type Caller } from './auth';
+import { hasOfficeRole, isLeaveOfficer, isScheduleOfficer, seesPrivateDetails, seesSchedules, isViewer } from '@shared/access';
 import { AppError } from './errors';
 import {
   divisionRow,
@@ -30,17 +31,22 @@ const now = (deps: Deps) => new Date(deps.nowMs()).toISOString();
 
 // ---------------------------------------------------------------- employees (HR registers users)
 
+/** Everyone with an office role (person pickers, People); emails and salaries only for those who handle them. */
 export function listEmployees(deps: Deps, c: Caller): EmployeeDto[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(hasOfficeRole(c.roles) || c.roles.has('SUPERVISING_AO'));
   const db = deps.db.get();
   const divisions = loadDivisions(db);
-  return [...loadEmployees(db).values()].map((e) => employeeDto(e, divisions)).sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const hide = !seesPrivateDetails(c.roles);
+  return [...loadEmployees(db).values()]
+    .map((e) => employeeDto(e, divisions))
+    .map((e) => (hide ? { ...e, email: '', salary: '' } : e))
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
 }
 
 /** Short list for signatories and HR pickers (name + id), visible to HR, admin and the RD. */
 export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): EmployeeDto {
-  requireRole(c, 'HR', 'ADMIN');
-  // Only an administrator can grant or remove the HR role; nobody grants ADMIN here.
+  // People and roles are the system administrator's alone (Ace, 2026-12-18); nobody grants ADMIN here.
+  requireRole(c, 'ADMIN');
   return deps.lock.run(() => {
     const db = deps.db.get();
     const divisions = loadDivisions(db);
@@ -62,9 +68,6 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
     // the addresses in admins.local.json. Whoever has it keeps it.
     const roles: Role[] = [...new Set(input.roles.filter((r) => r !== 'ADMIN'))];
     if (prev?.roles.includes('ADMIN')) roles.push('ADMIN');
-    if (!c.roles.has('ADMIN') && roles.includes('HR') !== !!prev?.roles.includes('HR')) {
-      throw new AppError('FORBIDDEN', 'Only the system administrator can give or remove the HR role.');
-    }
 
     const e: Employee = {
       employeeId: prev?.employeeId ?? deps.uuid(),
@@ -109,7 +112,7 @@ export function saveEmployee(deps: Deps, c: Caller, input: SaveEmployeeInput): E
  * sign in, and is hidden from People and every picker. restore: true brings it back as active.
  */
 export function removeEmployee(deps: Deps, c: Caller, input: RemoveEmployeeInput): EmployeeDto {
-  requireRole(c, 'HR', 'ADMIN');
+  requireRole(c, 'ADMIN');
   return deps.lock.run(() => {
     const db = deps.db.get();
     const row = db.findOne('Employees', 'employee_id', input.employeeId);
@@ -179,7 +182,7 @@ export function listDivisions(deps: Deps): DivisionDto[] {
 }
 
 export function saveDivision(deps: Deps, c: Caller, input: { divisionId?: string; name: string; code: string; chiefEmployeeId?: string; noChief?: boolean; isActive: boolean }): DivisionDto {
-  requireRole(c, 'HR', 'ADMIN');
+  requireRole(c, 'ADMIN');
   return deps.lock.run(() => {
     const db = deps.db.get();
     const employees = loadEmployees(db);
@@ -211,7 +214,7 @@ export function listHolidays(deps: Deps): HolidayItem[] {
 
 /** Adds a holiday, renames one, or turns a yearly holiday back on for that date. */
 export function saveHoliday(deps: Deps, c: Caller, date: string, name: string) {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isScheduleOfficer(c.roles));
   deps.lock.run(() => {
     const db = deps.db.get();
     const row = { date, name, removed: '' };
@@ -227,7 +230,7 @@ export function saveHoliday(deps: Deps, c: Caller, date: string, name: string) {
  * (e.g. moved by proclamation). Calling it again on a turned-off yearly holiday turns it back on.
  */
 export function deleteHoliday(deps: Deps, c: Caller, date: string) {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isScheduleOfficer(c.roles));
   deps.lock.run(() => {
     const db = deps.db.get();
     const yearly = yearlyHolidays(Number(date.slice(0, 4))).find((h) => h.date === date);
@@ -253,7 +256,7 @@ export function deleteHoliday(deps: Deps, c: Caller, date: string) {
 const canManageOic = (c: Caller) => c.roles.has('REGIONAL_DIRECTOR') || c.roles.has('ADMIN');
 
 export function listOic(deps: Deps, c: Caller): OicDto[] {
-  if (!canManageOic(c) && !c.roles.has('HR')) throw new AppError('FORBIDDEN', 'You do not have access to this.');
+  if (!canManageOic(c) && !isLeaveOfficer(c.roles) && !isViewer(c.roles)) throw new AppError('FORBIDDEN', 'You do not have access to this.');
   const db = deps.db.get();
   const employees = loadEmployees(db);
   return db
@@ -310,7 +313,7 @@ export function deleteOic(deps: Deps, c: Caller, assignmentId: string): OicDto[]
 // ---------------------------------------------------------------- settings
 
 export function getSettings(deps: Deps, c: Caller): SettingsDto {
-  requireRole(c, 'HR', 'ADMIN');
+  requireRole(c, 'ADMIN', 'VIEWER');
   return readSettings(deps.db.get());
 }
 
@@ -374,7 +377,7 @@ export function isSignatory(deps: Deps, c: Caller): boolean {
 
 /** Everyone's schedule for the week starting `week` (a Monday). */
 export function weekSchedules(deps: Deps, c: Caller, week: string): WeekScheduleRow[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(seesSchedules(c.roles));
   const db = deps.db.get();
   const divisions = loadDivisions(db);
   const changes = loadScheduleChanges(db, undefined, false);
@@ -400,7 +403,7 @@ export function weekSchedules(deps: Deps, c: Caller, week: string): WeekSchedule
  * again for the same week replaces the earlier one.
  */
 export function saveWeekSchedules(deps: Deps, c: Caller, input: { week: string; changes: { employeeId: string; schedule: WorkSchedule }[] }): WeekScheduleRow[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isScheduleOfficer(c.roles));
   deps.lock.run(() => {
     const db = deps.db.get();
     const employees = loadEmployees(db);
@@ -425,12 +428,12 @@ export function saveWeekSchedules(deps: Deps, c: Caller, input: { week: string; 
 
 /** Central Office memos setting 8:00 AM to 5:00 PM for everyone on some dates (HR, administrator). */
 export function listOfficeHours(deps: Deps, c: Caller): OfficeHoursDto[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(seesSchedules(c.roles));
   return loadOfficeMemos(deps.db.get()).map(({ entryId, dateFrom, dateTo, memo, createdAt }) => ({ entryId, dateFrom, dateTo, memo, createdAt }));
 }
 
 export function saveOfficeHours(deps: Deps, c: Caller, input: { dateFrom: string; dateTo: string; memo: string }): OfficeHoursDto[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isScheduleOfficer(c.roles));
   deps.lock.run(() => {
     const db = deps.db.get();
     const overlap = loadOfficeMemos(db).find((m) => m.dateFrom <= input.dateTo && m.dateTo >= input.dateFrom);
@@ -452,7 +455,7 @@ export function saveOfficeHours(deps: Deps, c: Caller, input: { dateFrom: string
 }
 
 export function removeOfficeHours(deps: Deps, c: Caller, entryId: string): OfficeHoursDto[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireAccess(isScheduleOfficer(c.roles));
   deps.lock.run(() => {
     const db = deps.db.get();
     const row = db.findOne('OfficeHours', 'entry_id', entryId);

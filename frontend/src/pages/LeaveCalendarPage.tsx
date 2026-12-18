@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import { ApplicationModal } from '../components/ApplicationModal';
 import { Loading, StatusPill, useLoad } from '../components/ui';
 import { useSession } from '../session';
+import { seesLeave } from '@shared/access';
 
 /** One colour per leave type: the ink for text and the wash behind it. */
 const COLOURS: Partial<Record<LeaveTypeCode, [string, string]>> = {
@@ -38,9 +39,9 @@ const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
 /** HR's monthly leave calendar, like the "Monitoring of Leave of Absence" sheet, filled in from the applications. */
 export function LeaveCalendarPage() {
-  const { boot, has } = useSession();
-  // HR opens the application from a day; the Regional Director only sees the pop-up.
-  const canOpen = has('HR', 'ADMIN');
+  const { boot, roles } = useSession();
+  // Leave officers and the viewer open the application from a day; the Regional Director only sees the pop-up.
+  const canOpen = seesLeave(roles);
   const [month, setMonth] = useState(boot.today.slice(0, 7));
   const cal = useLoad(() => api('api_leaveCalendar', { month }), [month]);
   const [division, setDivision] = useState('');

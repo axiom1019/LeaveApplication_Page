@@ -5,6 +5,7 @@
  */
 import type { ApiContract, ApiName, ApiResult, Me } from '@shared/api';
 import { PRIVACY_NOTICE } from '@shared/privacy';
+import { hasOfficeRole } from '@shared/access';
 import * as A from '@shared/attendance';
 import * as S from '@shared/schemas';
 import { z } from 'zod';
@@ -82,6 +83,7 @@ function buildMe(deps: Deps, c: Caller): Me {
     isOicToday: apps.oicOn(ctx, ctx.today).some((o) => o.employeeId === c.employee.employeeId),
     scheduleChanges: loadScheduleChanges(ctx.db, c.employee.employeeId).get(c.employee.employeeId) ?? [],
     isOwner: c.isOwner,
+    roles: [...c.roles],
     isSignatory: admin.isSignatory(deps, c),
     canFile: !block,
     cannotFileReason: block,
@@ -161,8 +163,8 @@ export const endpoints: Endpoints = {
   api_leaveCalendar: authed('api_leaveCalendar', (deps, c, input) => leaveCalendar(deps, c, parse(S.monthRef, input).month)),
   api_listEmployees: authed('api_listEmployees', (deps, c) => {
     // Signatories and the RD need the employee list for OIC naming; full records stay with HR/admin.
-    if (c.roles.has('REGIONAL_DIRECTOR') && !c.roles.has('HR') && !c.roles.has('ADMIN')) {
-      return admin.listEmployees(deps, { ...c, roles: new Set([...c.roles, 'HR']) }).filter((e) => e.isActive && !e.removed).map((e) => ({ ...e, email: '', salary: '' }));
+    if (c.roles.has('REGIONAL_DIRECTOR') && !hasOfficeRole(c.roles) && !c.roles.has('SUPERVISING_AO')) {
+      return admin.listEmployees(deps, { ...c, roles: new Set([...c.roles, 'VIEWER']) }).filter((e) => e.isActive && !e.removed);
     }
     return admin.listEmployees(deps, c);
   }),
@@ -215,7 +217,7 @@ export const endpoints: Endpoints = {
   api_mySignature: authed('api_mySignature', (deps, c) => admin.mySignature(deps, c)),
   api_saveMyProfile: authed('api_saveMyProfile', (deps, c, input) => admin.saveMyProfile(deps, c, parse(S.saveMyProfileInput, input))),
   api_audit: authed('api_audit', (deps, c, input) => {
-    requireRole(c, 'HR', 'ADMIN');
+    requireRole(c, 'ADMIN', 'VIEWER');
     const v = parse(S.auditInput, input);
     return listAudit(deps, v.entityId, v.limit);
   }),

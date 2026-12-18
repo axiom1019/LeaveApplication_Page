@@ -21,16 +21,42 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-/** Roles HR assigns. Every registered employee can also file their own leave. */
-export const ROLES = ['DIVISION_CHIEF', 'SUPERVISING_AO', 'CAO', 'REGIONAL_DIRECTOR', 'HR', 'ADMIN'] as const;
+/**
+ * Roles the system administrator ticks on People. Every registered employee can also file their own leave
+ * and see their own DTR. The office jobs are split (Ace, 2026-12-18): one officer per group of staff for
+ * leave, one for the DTR, one for work schedules, and a view-only role for the office account.
+ */
+export const ROLES = [
+  'DIVISION_CHIEF',
+  'SUPERVISING_AO',
+  'CAO',
+  'REGIONAL_DIRECTOR',
+  'LEAVE_REGULAR',
+  'LEAVE_COS',
+  'DTR',
+  'SCHEDULES',
+  'VIEWER',
+  'ADMIN',
+] as const;
 export type Role = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<Role, string> = {
   DIVISION_CHIEF: 'Division Chief',
   SUPERVISING_AO: 'Supervising Administrative Officer',
   CAO: 'Chief Administrative Officer (CAO)',
   REGIONAL_DIRECTOR: 'Regional Director',
-  HR: 'HR',
+  LEAVE_REGULAR: 'Leave officer (Regular staff)',
+  LEAVE_COS: 'Leave officer (COS/JO staff)',
+  DTR: 'DTR officer',
+  SCHEDULES: 'Schedule officer',
+  VIEWER: 'Viewer (view only)',
   ADMIN: 'System administrator',
+};
+export const ROLE_HINTS: Partial<Record<Role, string>> = {
+  LEAVE_REGULAR: 'Handles leave, credits, COC and late/undertime of regular staff, and gets their new-application emails.',
+  LEAVE_COS: 'Handles leave, credits and COC of COS/JO staff, and gets their new-application emails.',
+  DTR: 'Uploads biometrics, fixes punches, prints anyone\'s DTR and sends late and undertime to leave.',
+  SCHEDULES: 'Sets skeletal or compressed per person, office hours memos and holidays.',
+  VIEWER: 'Sees every office page but cannot change anything. No salaries or emails.',
 };
 
 /** The three signatories on every application. Which section each signs is a setting (see SignatoryFlow). */

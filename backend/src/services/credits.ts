@@ -18,7 +18,9 @@ import { COC_RULES, cocExpiresOn, cocFromOvertime, cocLapsedOn, monthEnd, overti
 import { CREDIT_RULES } from '@shared/leaveTypes';
 import type { Db, Deps } from '../platform/types';
 import { audit } from './audit';
-import { requireRole, type Caller } from './auth';
+import { requireAccess, type Caller } from './auth';
+import { managesLeaveOf, seesLeave, seesLeaveOf } from '@shared/access';
+import type { EmploymentType } from '@shared/constants';
 import { AppError } from './errors';
 import { fullName, readSettings, loadDivisions, loadEmployees, loadScheduleChanges, toApplication, toEmployee, type Application, type Division, type Employee, loadHolidays } from './model';
 import { formatLongDate, manilaDate } from '@shared/dates';
@@ -246,24 +248,33 @@ export function myCredits(deps: Deps, c: Caller): CreditsDto {
   return creditsFor(db, e, loadDivisions(db), today(deps));
 }
 
-/** HR and the administrator see and change everyone's credits; the Supervising AO may look (for 7.A) but not change them. */
-const canView = (c: Caller) => requireRole(c, 'HR', 'ADMIN', 'SUPERVISING_AO');
-const canManage = (c: Caller) => requireRole(c, 'HR', 'ADMIN');
+/**
+ * Each leave officer sees and changes the credits of their own group (regular, or COS/JO); the viewer
+ * and the Supervising AO (for 7.A) may look at everyone's but not change them (Ace, 2026-12-18).
+ */
+const seesCreditsOf = (c: Caller, type: EmploymentType) => seesLeaveOf(c.roles, type) || c.roles.has('SUPERVISING_AO');
+function typeOfEmployee(db: Db, employeeId: string): EmploymentType {
+  const row = db.findOne('Employees', 'employee_id', employeeId);
+  if (!row) throw new AppError('NOT_FOUND', 'Employee not found.');
+  return toEmployee(row).employmentType;
+}
+const canView = (deps: Deps, c: Caller, employeeId: string) => requireAccess(seesCreditsOf(c, typeOfEmployee(deps.db.get(), employeeId)));
+const canManage = (deps: Deps, c: Caller, employeeId: string) => requireAccess(managesLeaveOf(c.roles, typeOfEmployee(deps.db.get(), employeeId)));
 
 export function listCredits(deps: Deps, c: Caller): CreditsDto[] {
-  canView(c);
+  requireAccess(seesLeave(c.roles) || c.roles.has('SUPERVISING_AO'));
   const db = deps.db.get();
   const divisions = loadDivisions(db);
   const apps = db.readAll('Applications').map(toApplication);
   const t = today(deps);
   return [...loadEmployees(db).values()]
-    .filter((e) => e.isActive)
+    .filter((e) => e.isActive && seesCreditsOf(c, e.employmentType))
     .map((e) => creditsFor(db, e, divisions, t, apps))
     .sort((a, b) => a.divisionName.localeCompare(b.divisionName) || a.employeeName.localeCompare(b.employeeName));
 }
 
 export function saveCredits(deps: Deps, c: Caller, input: { employeeId: string; asOf: string; vlBalance: number; slBalance: number }): CreditsDto[] {
-  canManage(c);
+  canManage(deps, c, input.employeeId);
   deps.lock.run(() => {
     const db = deps.db.get();
     if (!db.findOne('Employees', 'employee_id', input.employeeId)) throw new AppError('NOT_FOUND', 'Employee not found.');
@@ -278,7 +289,7 @@ export function saveCredits(deps: Deps, c: Caller, input: { employeeId: string; 
 }
 
 export function listCoc(deps: Deps, c: Caller, employeeId: string): CocDto[] {
-  canView(c);
+  canView(deps, c, employeeId);
   return cocList(deps, employeeId);
 }
 
@@ -321,7 +332,7 @@ function overtimeCoc(db: Db, emp: Employee, date: string, overtimeHours: number,
  * balance or a correction), or deducts hours (CTO taken outside the app, corrections).
  */
 export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earnedOn: string; hours: number; reference: string; kind?: 'OVERTIME' | 'EARNED' | 'DEDUCTED' }): CocDto[] {
-  canManage(c);
+  canManage(deps, c, input.employeeId);
   deps.lock.run(() => {
     const db = deps.db.get();
     const e = db.findOne('Employees', 'employee_id', input.employeeId);
@@ -397,11 +408,11 @@ export function saveCoc(deps: Deps, c: Caller, input: { employeeId: string; earn
 }
 
 export function deleteCoc(deps: Deps, c: Caller, entryId: string): CocDto[] {
-  canManage(c);
   const employeeId = deps.lock.run(() => {
     const db = deps.db.get();
     const r = db.findOne('CocEntries', 'entry_id', entryId);
     if (!r || r.deleted_at) throw new AppError('NOT_FOUND', 'COC entry not found.');
+    canManage(deps, c, r.employee_id);
     db.replace('CocEntries', entryId, { ...r, deleted_at: new Date(deps.nowMs()).toISOString() });
     if (Number(r.hours) > 0) {
       // Removing hours that filed or approved CTO already uses would leave a negative CTO balance.
@@ -469,7 +480,7 @@ export function myCertificates(deps: Deps, c: Caller): CocCertificateDto[] {
 }
 
 export function listCertificates(deps: Deps, c: Caller, employeeId: string): CocCertificateDto[] {
-  canView(c);
+  canView(deps, c, employeeId);
   const db = deps.db.get();
   const e = loadEmployees(db).get(employeeId);
   if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
@@ -479,7 +490,7 @@ export function listCertificates(deps: Deps, c: Caller, employeeId: string): Coc
 /** The printable certificate: the person themselves, HR, the administrator and the Supervising AO. */
 export function certificateHtml(deps: Deps, c: Caller, employeeId: string, month: string): { html: string; fileName: string } {
   const self = c.employee.employeeId === employeeId;
-  if (!self && !(['HR', 'ADMIN', 'SUPERVISING_AO'] as const).some((r) => c.roles.has(r))) throw new AppError('NOT_FOUND', 'Certificate not found.');
+  if (!self && !seesCreditsOf(c, typeOfEmployee(deps.db.get(), employeeId))) throw new AppError('NOT_FOUND', 'Certificate not found.');
   const db = deps.db.get();
   const people = loadEmployees(db);
   const e = people.get(employeeId);
@@ -498,13 +509,13 @@ export function certificateHtml(deps: Deps, c: Caller, employeeId: string, month
 // ---------------------------------------------------------------- late and undertime
 
 export function listTardiness(deps: Deps, c: Caller, employeeId: string): (TardinessEntry & { days: number })[] {
-  canView(c);
+  canView(deps, c, employeeId);
   return tardinessEntries(deps.db.get(), employeeId).map((t) => ({ ...t, days: tardinessDays(t.minutes) }));
 }
 
 /** HR records a month's total late and undertime for a person; it is deducted from VL. */
 export function saveTardiness(deps: Deps, c: Caller, input: { employeeId: string; month: string; minutes: number; remarks?: string }) {
-  canManage(c);
+  canManage(deps, c, input.employeeId);
   deps.lock.run(() => {
     const db = deps.db.get();
     const e = db.findOne('Employees', 'employee_id', input.employeeId);
@@ -533,11 +544,11 @@ export function saveTardiness(deps: Deps, c: Caller, input: { employeeId: string
 }
 
 export function deleteTardiness(deps: Deps, c: Caller, entryId: string) {
-  canManage(c);
   const employeeId = deps.lock.run(() => {
     const db = deps.db.get();
     const r = db.findOne('Tardiness', 'entry_id', entryId);
     if (!r || r.deleted_at) throw new AppError('NOT_FOUND', 'Entry not found.');
+    canManage(deps, c, r.employee_id);
     db.replace('Tardiness', entryId, { ...r, deleted_at: new Date(deps.nowMs()).toISOString() });
     audit(deps, c.employee.employeeId, c.email, 'DELETE_TARDINESS', r.employee_id, { entryId, month: r.month, minutes: r.minutes });
     return r.employee_id;

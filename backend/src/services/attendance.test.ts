@@ -49,7 +49,10 @@ describe('attendance (GAS)', () => {
   it('adds an AC-No. nobody has as a new person from the device name, and links it', () => {
     const deps = seededDeps({ nowMs: NOW });
     const rows = [...day('41', 'TEBEN LUKE G. DELA CRUZ', '2026-11-26', '07:00', '12:00', '12:30', '16:00'), ...day('42', 'NOEL REYES', '2026-11-26', '06:55', '12:01', '12:20', '16:05')];
+    // Only the system administrator adds new people; the DTR officer is refused.
     as(deps, PEOPLE.hr);
+    expect(err(endpoints.api_uploadAttendance(deps, { apply: true, fileName: 'r.xls', rows, links: [{ acNo: '41', employeeId: 'NEW' }] })).code).toBe('FORBIDDEN');
+    as(deps, PEOPLE.owner);
     const links = [
       { acNo: '41', employeeId: 'NEW' },
       { acNo: '42', employeeId: 'NEW' },
@@ -61,7 +64,7 @@ describe('attendance (GAS)', () => {
     ]);
     const before = ok(endpoints.api_listEmployees(deps, {})).length;
     expect(before).toBe(ok(endpoints.api_listEmployees(deps, {})).length); // preview saved nothing
-    const saved = ok(upload(deps, rows, links));
+    const saved = ok(endpoints.api_uploadAttendance(deps, { apply: true, fileName: 'report.xls', rows, links }));
     expect(saved).toMatchObject({ saved: true, daysToSave: 2 });
     expect(saved.people.map((p) => p.match)).toEqual(['NEW', 'NEW']);
     const all = ok(endpoints.api_listEmployees(deps, {}));
@@ -113,8 +116,10 @@ describe('attendance (GAS)', () => {
     expect(form.html).not.toContain('(Signature)');
 
     // A compressed week's Friday prints COMPRESSED, not the weekday name.
+    as(deps, PEOPLE.owner);
     const p = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.employeeId === deps.ids.staff)!;
     ok(endpoints.api_saveEmployee(deps, { ...p, workSchedule: 'COMPRESSED' }));
+    as(deps, PEOPLE.hr);
     const compressed = ok(endpoints.api_dtrFormHtml(deps, { month: '2026-11', employeeId: deps.ids.staff })).html;
     expect(compressed).toContain('<td class="note" colspan="4">COMPRESSED</td>');
     expect(compressed).not.toContain('>FRIDAY<');

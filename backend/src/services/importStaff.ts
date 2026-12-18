@@ -49,7 +49,7 @@ function findDivision(divisions: Map<string, Division>, v: string): Division | u
 }
 
 export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply: boolean): ImportRowResult[] {
-  requireRole(c, 'HR', 'ADMIN');
+  requireRole(c, 'ADMIN');
   const run = () => {
     const db = deps.db.get();
     const divisions = loadDivisions(db);

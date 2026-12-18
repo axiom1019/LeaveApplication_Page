@@ -467,13 +467,20 @@ describe('setup', () => {
     expect(codes()).toHaveLength(8);
   });
 
-  it('registers the extra administrator addresses once, with the admin and HR roles', () => {
+  it('registers the extra administrator addresses once; the office account then only looks', () => {
     const deps = createMemoryDeps({ ownerEmail: PEOPLE.owner, activeEmail: PEOPLE.owner, extraAdminEmails: [' Second.Admin@gmail.com ', PEOPLE.owner] });
     initializeDatabase(deps);
     initializeDatabase(deps);
+    // The office account (owner) is a viewer once a real administrator exists: no emails, no saving.
+    const seen = ok(endpoints.api_listEmployees(deps, {}));
+    expect(seen.map((p) => p.email)).toEqual(['', '']);
+    expect(ok(endpoints.api_session(deps, {})).me!.roles).toEqual(['VIEWER']);
+    expect(err(endpoints.api_saveEmployee(deps, { ...seen[0]!, email: 'x@dhsud.gov.ph' })).code).toBe('FORBIDDEN');
+    deps.setActiveEmail('second.admin@gmail.com');
     const people = ok(endpoints.api_listEmployees(deps, {}));
     expect(people.map((p) => p.email).sort()).toEqual(['region10@dhsud.gov.ph', 'second.admin@gmail.com']);
-    expect(people.find((p) => p.email === 'second.admin@gmail.com')!.roles).toEqual(['ADMIN', 'HR']);
+    expect(people.find((p) => p.email === 'second.admin@gmail.com')!.roles).toEqual(['ADMIN']);
+    expect(ok(endpoints.api_session(deps, {})).me!.roles).toEqual(['ADMIN']);
   });
 });
 
@@ -509,20 +516,20 @@ describe('own profile', () => {
   });
 });
 
-describe('HR registration', () => {
-  it('only an administrator can grant the HR role, and an email is registered once', () => {
+describe('registering people', () => {
+  it('only the administrator registers people and gives roles, and an email is registered once', () => {
     const deps = seededDeps();
     as(deps, PEOPLE.hr);
     const staff = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.staff)!;
     const base = { employeeId: staff.employeeId, email: staff.email, lastName: staff.lastName, firstName: staff.firstName, divisionId: staff.divisionId, position: staff.position, employmentType: staff.employmentType, isActive: true };
-    expect(err(endpoints.api_saveEmployee(deps, { ...base, roles: ['HR'] })).code).toBe('FORBIDDEN');
+    expect(err(endpoints.api_saveEmployee(deps, { ...base, roles: ['DTR'] })).code).toBe('FORBIDDEN');
+    expect(err(endpoints.api_saveEmployee(deps, { ...base, roles: [] })).code).toBe('FORBIDDEN');
     // Nobody can be made an administrator here, and an administrator keeps the role.
     as(deps, PEOPLE.owner);
     expect(ok(endpoints.api_saveEmployee(deps, { ...base, roles: ['ADMIN'] })).roles).toEqual([]);
     const owner = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.owner)!;
     const ownerBase = { employeeId: owner.employeeId, email: owner.email, lastName: owner.lastName, firstName: owner.firstName, divisionId: owner.divisionId, position: owner.position, employmentType: owner.employmentType, isActive: true };
-    expect(ok(endpoints.api_saveEmployee(deps, { ...ownerBase, roles: ['HR'] })).roles).toContain('ADMIN');
-    as(deps, PEOPLE.hr);
+    expect(ok(endpoints.api_saveEmployee(deps, { ...ownerBase, roles: ['DTR'] })).roles).toContain('ADMIN');
     expect(err(endpoints.api_saveEmployee(deps, { ...base, employeeId: undefined, roles: [] })).code).toBe('CONFLICT');
     // Deactivated staff can no longer sign in.
     ok(endpoints.api_saveEmployee(deps, { ...base, roles: [], isActive: false }));
@@ -548,7 +555,7 @@ describe('Chief Administrative Officer recommends too', () => {
     const deps = seededDeps();
     as(deps, PEOPLE.owner);
     const hr = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.hr)!;
-    ok(endpoints.api_saveEmployee(deps, { ...hr, position: 'OIC, CAO', roles: ['HR', 'CAO'] }));
+    ok(endpoints.api_saveEmployee(deps, { ...hr, position: 'OIC, CAO', roles: ['LEAVE_REGULAR', 'CAO'] }));
     const app = fileAs(deps, PEOPLE.staff);
     expect(app.steps.map((s) => `${s.signatory}:${s.section}`)).toEqual(['DIVISION_CHIEF:7B', 'SUPERVISING_AO:7A', 'CAO:7B', 'REGIONAL_DIRECTOR:7C']);
     expect(signAs(deps, PEOPLE.chief, app.applicationId, 'FOR_APPROVAL').ok).toBe(true);
@@ -642,13 +649,13 @@ describe('activating and deactivating accounts', () => {
 
   it('a deactivated person loses access at once and gets it back when activated', () => {
     const deps = seededDeps();
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     const staff = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.staff)!;
     const off = ok(endpoints.api_saveEmployee(deps, { ...staff, ...plain(staff), isActive: false }));
     expect(off.isActive).toBe(false);
     as(deps, PEOPLE.staff);
     expect(endpoints.api_myApplications(deps, {}).ok).toBe(false);
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     ok(endpoints.api_saveEmployee(deps, { ...off, ...plain(off), isActive: true }));
     as(deps, PEOPLE.staff);
     expect(endpoints.api_myApplications(deps, {}).ok).toBe(true);
@@ -656,8 +663,8 @@ describe('activating and deactivating accounts', () => {
 
   it('nobody can deactivate their own account', () => {
     const deps = seededDeps();
-    as(deps, PEOPLE.hr);
-    const me = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.hr)!;
+    as(deps, PEOPLE.owner);
+    const me = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.owner)!;
     expect(err(endpoints.api_saveEmployee(deps, { ...me, ...plain(me), isActive: false })).message).toContain('your own account');
   });
 });
@@ -665,7 +672,7 @@ describe('activating and deactivating accounts', () => {
 describe('removing accounts (soft delete)', () => {
   it('a removed person cannot sign in, is kept on record, and can be restored', () => {
     const deps = seededDeps();
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     const off = ok(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff }));
     expect(off.removed).toBe(true);
     expect(off.isActive).toBe(false);
@@ -673,7 +680,7 @@ describe('removing accounts (soft delete)', () => {
     expect(ok(endpoints.api_listEmployees(deps, {})).find((e) => e.employeeId === deps.ids.staff)?.removed).toBe(true);
     as(deps, PEOPLE.staff);
     expect(endpoints.api_myApplications(deps, {}).ok).toBe(false);
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     // Editing a removed account cannot switch it back on; only Restore does.
     const plain = (e: { middleName: string; salary: string }) => ({ middleName: e.middleName || undefined, salary: e.salary || undefined });
     expect(ok(endpoints.api_saveEmployee(deps, { ...off, ...plain(off), isActive: true })).isActive).toBe(false);
@@ -686,9 +693,12 @@ describe('removing accounts (soft delete)', () => {
 
   it('refuses to remove yourself, the administrator or a division chief', () => {
     const deps = seededDeps();
+    as(deps, PEOPLE.owner);
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.owner })).message).toMatch(/your own account|administrator/);
+    // People are the administrator's alone: officers can't remove anyone.
     as(deps, PEOPLE.hr);
-    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.hr })).message).toContain('your own account');
-    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.owner })).message).toContain('administrator');
+    expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff })).code).toBe('FORBIDDEN');
+    as(deps, PEOPLE.owner);
     expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.chief })).message).toContain('chief');
     as(deps, PEOPLE.staff);
     expect(err(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.chief })).code).toBe('FORBIDDEN');
@@ -696,7 +706,7 @@ describe('removing accounts (soft delete)', () => {
 
   it('import refuses the email of a removed account', () => {
     const deps = seededDeps();
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     ok(endpoints.api_removeEmployee(deps, { employeeId: deps.ids.staff }));
     const res = ok(endpoints.api_importStaff(deps, { apply: false, rows: [{ email: PEOPLE.staff, cocHours: '8' }] }));
     expect(res[0]!.action).toBe('ERROR');

@@ -197,7 +197,7 @@ describe('solo parent leave', () => {
     expect(err(file(deps, PEOPLE.staff, 'SOLO', ['2026-12-07'])).message).toContain('solo parents');
     as(deps, PEOPLE.staff);
     expect(ok(endpoints.api_myCredits(deps, {})).lines.some((l) => l.code === 'SOLO')).toBe(false);
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     const s = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === PEOPLE.staff)!;
     ok(endpoints.api_saveEmployee(deps, { ...s, soloParent: true }));
     as(deps, PEOPLE.staff);
@@ -236,7 +236,7 @@ describe('HR adds and deducts CTO', () => {
 
 describe('work schedules, half days and late deductions', () => {
   const setSchedule = (deps: Deps, email: string, workSchedule: 'STANDARD' | 'COMPRESSED') => {
-    as(deps, PEOPLE.hr);
+    as(deps, PEOPLE.owner);
     const p = ok(endpoints.api_listEmployees(deps, {})).find((e) => e.email === email)!;
     ok(endpoints.api_saveEmployee(deps, { ...p, workSchedule }));
   };
@@ -342,6 +342,8 @@ describe('import staff and credits', () => {
   it('previews without saving, then adds and updates people with their balances', () => {
     const deps = seededDeps();
     as(deps, PEOPLE.hr);
+    expect(err(endpoints.api_importStaff(deps, { apply: false, rows })).code).toBe('FORBIDDEN');
+    as(deps, PEOPLE.owner);
     const before = ok(endpoints.api_listEmployees(deps, {})).length;
     const preview = ok(endpoints.api_importStaff(deps, { apply: false, rows }));
     expect(preview.map((r) => r.action)).toEqual(['ADD', 'UPDATE', 'ERROR', 'ERROR']);
