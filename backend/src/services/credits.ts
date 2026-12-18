@@ -258,7 +258,7 @@ function typeOfEmployee(db: Db, employeeId: string): EmploymentType {
   if (!row) throw new AppError('NOT_FOUND', 'Employee not found.');
   return toEmployee(row).employmentType;
 }
-const canView = (deps: Deps, c: Caller, employeeId: string) => requireAccess(seesCreditsOf(c, typeOfEmployee(deps.db.get(), employeeId)));
+export const canView = (deps: Deps, c: Caller, employeeId: string) => requireAccess(seesCreditsOf(c, typeOfEmployee(deps.db.get(), employeeId)));
 const canManage = (deps: Deps, c: Caller, employeeId: string) => requireAccess(managesLeaveOf(c.roles, typeOfEmployee(deps.db.get(), employeeId)));
 
 export function listCredits(deps: Deps, c: Caller): CreditsDto[] {

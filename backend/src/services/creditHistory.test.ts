@@ -82,7 +82,7 @@ describe('credit transaction details', () => {
     ]);
   });
 
-  it("shows someone else's details only to HR, admins and the Supervising AO", () => {
+  it("shows someone else's details only to their leave officer, admins and the Supervising AO", () => {
     const deps = seededDeps();
     as(deps, PEOPLE.staff);
     const r = endpoints.api_creditHistory(deps, { employeeId: deps.ids.cos });
