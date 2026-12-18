@@ -14,8 +14,8 @@ import { cocExpiresOn, cocLapsedOn } from '@shared/cocRules';
 import { formatLongDate, manilaDate } from '@shared/dates';
 import { CREDIT_RULES } from '@shared/leaveTypes';
 import type { Db, Deps } from '../platform/types';
-import { requireRole, type Caller } from './auth';
-import { cocEntries, cocLedger, creditsFor, ctoHours, tardinessDays, tardinessEntries } from './credits';
+import type { Caller } from './auth';
+import { canView, cocEntries, cocLedger, creditsFor, ctoHours, tardinessDays, tardinessEntries } from './credits';
 import { AppError } from './errors';
 import { loadDivisions, loadEmployees, toApplication, type Application, type Employee } from './model';
 
@@ -200,17 +200,17 @@ export function myCreditHistory(deps: Deps, c: Caller): CreditHistoryDto[] {
   return historyFor(db, e, manilaDate(deps.nowMs()));
 }
 
-/** Anyone's transaction details: HR, the administrator and the Supervising AO (as the credits list). */
+/** Someone's transaction details: whoever may see their credits (their leave officer, viewer, admin, SAO). */
 export function creditHistory(deps: Deps, c: Caller, employeeId: string): CreditHistoryDto[] {
-  requireRole(c, 'HR', 'ADMIN', 'SUPERVISING_AO');
+  canView(deps, c, employeeId);
   const db = deps.db.get();
   const e = loadEmployees(db).get(employeeId);
   if (!e) throw new AppError('NOT_FOUND', 'Employee not found.');
   return historyFor(db, e, manilaDate(deps.nowMs()));
 }
 
-/** Every leave someone applied for, whatever its status: HR, the administrator and the Supervising AO. */
+/** Every leave someone applied for, whatever its status: whoever may see their credits. */
 export function appliedOf(deps: Deps, c: Caller, employeeId: string): ApplicationSummary[] {
-  requireRole(c, 'HR', 'ADMIN', 'SUPERVISING_AO');
+  canView(deps, c, employeeId);
   return applicationsOf(deps, employeeId);
 }
