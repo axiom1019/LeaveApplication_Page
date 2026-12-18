@@ -84,6 +84,12 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
       if (Number.isNaN(sl) || (sl ?? 0) < 0) problems.push('SL balance is not a number');
       if (Number.isNaN(coc) || (coc ?? 0) < 0) problems.push('COC hours is not a number');
       const hasBalance = vl !== undefined || sl !== undefined;
+      // Days of this year's SPL, forced leave and wellness still left on the "as of" date (HR's summary).
+      const yearly = { spl_left: [num(r.splLeft), 3, 'SPL left'], fl_left: [num(r.flLeft), 5, 'Forced leave left'], wellness_left: [num(r.wellnessLeft), 5, 'Wellness left'] } as const;
+      for (const [value, max, label] of Object.values(yearly)) {
+        if (Number.isNaN(value) || (value ?? 0) < 0 || (value ?? 0) > max) problems.push(`${label} should be a number from 0 to ${max}`);
+        else if (value !== undefined && !hasBalance) problems.push(`${label} needs the VL/SL balance and "as of" date in the same row`);
+      }
       if (hasBalance && cos) problems.push('COS staff have no VL/SL balance');
       if (hasBalance && !asOf) problems.push('VL/SL balance needs an "as of" date');
       if (asOf === 'invalid') problems.push(`"as of" date "${r.asOf}" is not a date`);
@@ -105,6 +111,8 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
 
       const parts: string[] = [];
       if (hasBalance) parts.push(`VL ${vl ?? 0}, SL ${sl ?? 0} as of ${asOf}`);
+      const leftParts = Object.values(yearly).filter(([v]) => v !== undefined).map(([v, , label]) => `${label} ${v}`);
+      if (leftParts.length) parts.push(leftParts.join(', '));
       if (coc) parts.push(`${coc} hours of COC`);
       out.push({ row: i + 2, name, email, action: prev ? 'UPDATE' : 'ADD', problems: [], details: parts.join(' · ') });
       if (!apply) return;
@@ -136,8 +144,24 @@ export function importStaff(deps: Deps, c: Caller, rows: ImportStaffRow[], apply
       else db.append('Employees', employeeRow(e));
 
       if (hasBalance) {
-        const row = { employee_id: e.employeeId, as_of: asOf, vl_balance: String(vl ?? 0), sl_balance: String(sl ?? 0), updated_by: c.employee.employeeId, updated_at: today };
-        if (db.findOne('LeaveCredits', 'employee_id', e.employeeId)) db.replace('LeaveCredits', e.employeeId, row);
+        const old = db.findOne('LeaveCredits', 'employee_id', e.employeeId);
+        // A blank cell keeps the figure on record, but only for the same "as of" date it belongs to.
+        const left = (field: keyof typeof yearly) => {
+          const v = yearly[field][0];
+          return v !== undefined ? String(v) : old?.as_of === asOf ? (old?.[field] ?? '') : '';
+        };
+        const row = {
+          employee_id: e.employeeId,
+          as_of: asOf,
+          vl_balance: String(vl ?? 0),
+          sl_balance: String(sl ?? 0),
+          spl_left: left('spl_left'),
+          fl_left: left('fl_left'),
+          wellness_left: left('wellness_left'),
+          updated_by: c.employee.employeeId,
+          updated_at: today,
+        };
+        if (old) db.replace('LeaveCredits', e.employeeId, row);
         else db.append('LeaveCredits', row);
       }
       if (coc) {

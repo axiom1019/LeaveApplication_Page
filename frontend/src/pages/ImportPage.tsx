@@ -20,6 +20,9 @@ const COLUMNS: { key: Key; header: string; aliases: string[] }[] = [
   { key: 'schedule', header: 'Schedule (skeletal or compressed)', aliases: ['schedule (skeletal or compressed)', 'schedule', 'work schedule'] },
   { key: 'soloParent', header: 'Solo parent (yes/no)', aliases: ['solo parent (yes/no)', 'solo parent', 'solo'] },
   { key: 'cocHours', header: 'COC hours', aliases: ['coc hours', 'coc', 'cto hours', 'cto'] },
+  { key: 'splLeft', header: 'SPL left', aliases: ['spl left', 'spl', 'special privilege leave', 'special leave'] },
+  { key: 'flLeft', header: 'Forced leave left', aliases: ['forced leave left', 'fl left', 'forced leave', 'mandatory leave', 'ml', 'fl'] },
+  { key: 'wellnessLeft', header: 'Wellness left', aliases: ['wellness left', 'wellness', 'wellness leave'] },
 ];
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -68,7 +71,7 @@ function toRows(table: string[][]): { rows: ImportStaffRow[]; unknown: string[] 
 
 const template = () => {
   const head = COLUMNS.map((c) => c.header).join(',');
-  const sample = ['Dela Cruz', 'Juan', 'Santos', 'juan.delacruz@dhsud.gov.ph', 'AFD', 'Administrative Officer II', '"35,000"', 'Regular', '12.5', '10.25', '2026-11-30', 'skeletal', 'no', ''].join(',');
+  const sample = ['Dela Cruz', 'Juan', 'Santos', 'juan.delacruz@dhsud.gov.ph', 'AFD', 'Administrative Officer II', '"35,000"', 'Regular', '12.5', '10.25', '2026-11-30', 'skeletal', 'no', '', '3', '5', '5'].join(',');
   const url = URL.createObjectURL(new Blob([`${head}\n${sample}\n`], { type: 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;

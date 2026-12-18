@@ -183,7 +183,16 @@ function CreditsDialog(props: { credits: CreditsDto; onClose: () => void; onChan
 
 function BalanceForm(props: { credits: CreditsDto; onSaved: () => Promise<void> }) {
   const c = props.credits;
-  const [f, setF] = useState({ asOf: c.asOf, vl: c.asOf ? String(c.vlBalance) : '', sl: c.asOf ? String(c.slBalance) : '' });
+  const left = (v: number | null) => (v === null ? '' : String(v));
+  const [f, setF] = useState({
+    asOf: c.asOf,
+    vl: c.asOf ? String(c.vlBalance) : '',
+    sl: c.asOf ? String(c.slBalance) : '',
+    spl: left(c.splLeft),
+    fl: left(c.flLeft),
+    wellness: left(c.wellnessLeft),
+  });
+  const orNull = (v: string) => (v.trim() === '' ? null : Number(v));
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
   return (
@@ -192,7 +201,15 @@ function BalanceForm(props: { credits: CreditsDto; onSaved: () => Promise<void> 
         e.preventDefault();
         setSaved(false);
         try {
-          await api('api_saveCredits', { employeeId: c.employeeId, asOf: f.asOf, vlBalance: Number(f.vl), slBalance: Number(f.sl) });
+          await api('api_saveCredits', {
+            employeeId: c.employeeId,
+            asOf: f.asOf,
+            vlBalance: Number(f.vl),
+            slBalance: Number(f.sl),
+            splLeft: orNull(f.spl),
+            flLeft: orNull(f.fl),
+            wellnessLeft: orNull(f.wellness),
+          });
           await props.onSaved();
           setErr('');
           setSaved(true);
@@ -213,6 +230,18 @@ function BalanceForm(props: { credits: CreditsDto; onSaved: () => Promise<void> 
         </Field>
         <Field label="Sick leave balance">
           <input type="number" step="0.001" min="0" value={f.sl} onChange={(e) => setF({ ...f, sl: e.target.value })} required />
+        </Field>
+      </div>
+      <p className="muted small">Left on the same date, for that year only. Leave blank to count the full yearly allowance.</p>
+      <div className="cols-3">
+        <Field label="Special privilege leave left">
+          <input type="number" step="0.5" min="0" max="3" value={f.spl} onChange={(e) => setF({ ...f, spl: e.target.value })} />
+        </Field>
+        <Field label="Forced leave left">
+          <input type="number" step="0.5" min="0" max="5" value={f.fl} onChange={(e) => setF({ ...f, fl: e.target.value })} />
+        </Field>
+        <Field label="Wellness leave left">
+          <input type="number" step="0.5" min="0" max="5" value={f.wellness} onChange={(e) => setF({ ...f, wellness: e.target.value })} />
         </Field>
       </div>
       <button className="btn primary" type="submit">

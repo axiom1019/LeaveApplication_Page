@@ -4,6 +4,7 @@ import { fullName } from './model';
 import { eligibleSigners, type Ctx } from './applications';
 import { OIC_RD_TITLE } from './model';
 import { CREDIT_RULES } from '@shared/leaveTypes';
+import { yearlyOpening } from './credits';
 import { renderForm6, type SectionView } from './form6';
 import { toApplication } from './model';
 import { renderWellnessForm } from './wellnessForm';
@@ -69,6 +70,7 @@ function usesWellnessForm(ctx: Ctx, app: Application): boolean {
 /** Wellness leave days the applicant has left in that year once this application is counted. */
 function wellnessLeft(ctx: Ctx, app: Application): number {
   const year = (app.dates[0] ?? app.filedOn).slice(0, 4);
+  const opening = yearlyOpening(ctx.db, app.applicantId, 'WELLNESS', year);
   const used = ctx.db
     .readAll('Applications')
     .map(toApplication)
@@ -78,10 +80,11 @@ function wellnessLeft(ctx: Ctx, app: Application): number {
         a.leaveType === 'WELLNESS' &&
         ['PENDING', 'FOR_FILING', 'FORWARDED', 'APPROVED'].includes(a.status) &&
         (a.dates[0] ?? a.filedOn).slice(0, 4) === year &&
+        (!opening || (a.dates[0] ?? a.filedOn) > opening.asOf) &&
         a.applicationId <= app.applicationId,
     )
     .reduce((n, a) => n + a.workingDays, 0);
-  return Math.max(0, CREDIT_RULES.wellnessDays - used);
+  return Math.max(0, CREDIT_RULES.wellnessDays - (opening?.usedBefore ?? 0) - used);
 }
 
 export const form6FileName = (app: Application) =>
